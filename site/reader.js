@@ -24,6 +24,11 @@
   function showError(node, error) { node.textContent = error instanceof Error ? error.message : String(error); }
   function clear(node) { node.replaceChildren(); }
   function title(bookId) { return state.books.find((book) => book.id === bookId)?.name || bookId; }
+  async function cacheForOffline(path, response) {
+    if (!('caches' in window)) return;
+    try { await (await caches.open('alkitab-reader-v1')).put(path, response.clone()); }
+    catch { /* Storage quota or private browsing can disable caching. */ }
+  }
 
   function remoteApi(base) {
     const request = async (path, query = {}) => {
@@ -89,9 +94,11 @@
     const edition = async (version) => {
       if (!allowed.has(version)) throw new Error('Terjemahan tidak tersedia di Pages.');
       if (!cache.has(version)) {
-        cache.set(version, fetch(`reader-data/${encodeURIComponent(allowed.get(version))}`)
-          .then((response) => {
+        const path = `reader-data/${encodeURIComponent(allowed.get(version))}`;
+        cache.set(version, fetch(path)
+          .then(async (response) => {
             if (!response.ok) throw new Error(`Data ${version} tidak dapat dimuat.`);
+            await cacheForOffline(path, response);
             return response.json();
           }).catch((error) => { cache.delete(version); throw error; }));
       }
@@ -309,6 +316,7 @@
   async function usePages() {
     const response = await fetch('reader-data/catalog.json', { cache: 'no-store' });
     if (!response.ok) throw new Error('Data Pages belum tersedia.');
+    await cacheForOffline('reader-data/catalog.json', response);
     const catalog = await response.json();
     await activate(pagesApi(catalog), 'pages', 'Teks lengkap OWB tersedia. Edisi yang dibuka tersimpan untuk akses offline.');
   }

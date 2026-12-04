@@ -21,6 +21,7 @@ jobs:
             python3 scripts/install_owb_id.py --edition "$edition" --output "$RUNNER_TEMP/owb-id/owb-id-$edition.json"
           done
       - run: ALKITAB_OWB_CHECK_DIR="$RUNNER_TEMP/owb-id" go test ./local -run TestInstalledOWB -v
+      - run: python3 scripts/build_pages_data.py --input "$RUNNER_TEMP/owb-id" --output "$RUNNER_TEMP/pages-data"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
