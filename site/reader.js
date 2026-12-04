@@ -10,8 +10,9 @@
     searchSummary: $('searchSummary'), searchResults: $('searchResults'),
     planForm: $('planForm'), plan: $('planSelect'), planStart: $('planStart'), planDate: $('planDate'),
     planSummary: $('planSummary'), planResults: $('planResults'),
+    bookmarkResults: $('bookmarkResults'), fontSmaller: $('fontSmaller'), fontLarger: $('fontLarger'),
   };
-  const state = { api: null, translations: [], books: [], coverage: null, current: null, sample: true };
+  const state = { api: null, translations: [], books: [], coverage: null, current: null, mode: 'sample', bookmarks: [] };
 
   function option(value, label) {
     const item = document.createElement('option');
@@ -23,6 +24,11 @@
   function showError(node, error) { node.textContent = error instanceof Error ? error.message : String(error); }
   function clear(node) { node.replaceChildren(); }
   function title(bookId) { return state.books.find((book) => book.id === bookId)?.name || bookId; }
+  async function cacheForOffline(path, response) {
+    if (!('caches' in window)) return;
+    try { await (await caches.open('alkitab-reader-v1')).put(path, response.clone()); }
+    catch { /* Storage quota or private browsing can disable caching. */ }
+  }
 
   function remoteApi(base) {
     const request = async (path, query = {}) => {
@@ -52,9 +58,10 @@
     const books = data.books;
     const flattened = books.flatMap((book) => book.chapter_data.map((chapter) => ({ book: book.id, chapter: chapter.number })));
     const findChapter = (book, number) => books.find((item) => item.id === book)?.chapter_data.find((ch) => ch.number === number);
+    const countVerses = (chapter) => chapter.verses.reduce((n, verse) => n + (verse.type === 'content' ? (verse.to || verse.verse) - verse.verse + 1 : 0), 0);
     return {
       translations: async () => ({ translations: [{ ...data.translation, origin: 'local', capabilities: ['chapter', 'corpus'] }] }),
-      coverage: async () => ({ known: true, origin: 'local', books: books.map((book) => ({ book: book.id, chapters: book.chapter_data.map((ch) => ch.number), verses: book.chapter_data.reduce((n, ch) => n + ch.verses.filter((v) => v.type === 'content').length, 0) })), chapter_count: flattened.length, verse_count: flattened.reduce((n, item) => n + findChapter(item.book, item.chapter).verses.filter((v) => v.type === 'content').length, 0) }),
+      coverage: async () => ({ known: true, origin: 'local', books: books.map((book) => ({ book: book.id, chapters: book.chapter_data.map((ch) => ch.number), verses: book.chapter_data.reduce((n, ch) => n + countVerses(ch), 0) })), chapter_count: flattened.length, verse_count: flattened.reduce((n, item) => n + countVerses(findChapter(item.book, item.chapter)), 0) }),
       books: async () => ({ books }),
       chapter: async (version, book, number) => {
         const ch = findChapter(book, number);
@@ -67,7 +74,7 @@
         const terms = q.toLowerCase().trim().split(/\s+/);
         const hits = [];
         for (const book of books) for (const chapter of book.chapter_data) for (const verse of chapter.verses) {
-          if (verse.type !== 'content') continue;
+          if (verse.type !== 'content' || verse.alias_of) continue;
           const text = verse.content.toLowerCase();
           const count = terms.filter((term) => text.includes(term)).length;
           const phrase = text.includes(q.toLowerCase().trim());
@@ -81,6 +88,80 @@
     };
   }
 
+  function pagesApi(catalog) {
+    const allowed = new Map(catalog.translations.map((item) => [item.id, item.file]));
+    const cache = new Map();
+    const edition = async (version) => {
+      if (!allowed.has(version)) throw new Error('Terjemahan tidak tersedia di Pages.');
+      if (!cache.has(version)) {
+        const path = `reader-data/${encodeURIComponent(allowed.get(version))}`;
+        cache.set(version, fetch(path)
+          .then(async (response) => {
+            if (!response.ok) throw new Error(`Data ${version} tidak dapat dimuat.`);
+            await cacheForOffline(path, response);
+            return response.json();
+          }).catch((error) => { cache.delete(version); throw error; }));
+      }
+      return cache.get(version);
+    };
+    const local = async (version) => sampleApi(await edition(version));
+    return {
+      translations: async () => ({ translations: catalog.translations }),
+      coverage: async (version) => (await local(version)).coverage(),
+      books: async (version) => (await local(version)).books(),
+      chapter: async (version, book, number) => (await local(version)).chapter(version, book, number),
+      search: async (version, q, mode) => (await local(version)).search(version, q, mode),
+      plans: async () => ({ plans: [] }),
+    };
+  }
+
+  function sameRef(a, b) {
+    return a.version === b.version && a.book === b.book && a.chapter === b.chapter && a.verse === b.verse;
+  }
+  function saveBookmarks() {
+    try { localStorage.setItem('alkitab-api-bookmarks', JSON.stringify(state.bookmarks)); } catch { /* Storage may be unavailable. */ }
+  }
+  function renderBookmarks() {
+    clear(ui.bookmarkResults);
+    if (!state.bookmarks.length) { ui.bookmarkResults.textContent = 'Belum ada ayat tersimpan.'; return; }
+    for (const ref of state.bookmarks) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'result';
+      button.textContent = `${ref.version} · ${ref.book} ${ref.chapter}:${ref.verse}`;
+      button.addEventListener('click', async () => {
+        if (!state.translations.some((item) => item.id === ref.version)) {
+          status('Terjemahan penanda ini belum tersedia pada sumber data yang dipilih.');
+          return;
+        }
+        if (ui.version.value !== ref.version) {
+          ui.version.value = ref.version;
+          await selectVersion(ref.book, ref.chapter);
+        }
+        await openChapter(ref.book, ref.chapter, ref.verse);
+      });
+      ui.bookmarkResults.append(button);
+    }
+  }
+  function toggleBookmark(ref) {
+    const index = state.bookmarks.findIndex((item) => sameRef(item, ref));
+    if (index >= 0) state.bookmarks.splice(index, 1);
+    else state.bookmarks.unshift(ref);
+    state.bookmarks = state.bookmarks.slice(0, 100);
+    saveBookmarks(); renderBookmarks();
+  }
+  async function copyVerseLink(book, chapter, verse) {
+    const url = new URL(location.href);
+    url.searchParams.set('version', ui.version.value);
+    url.searchParams.set('book', book);
+    url.searchParams.set('chapter', String(chapter));
+    url.searchParams.set('verse', String(verse));
+    history.replaceState(null, '', url);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      status('Tautan ayat disalin.');
+    } catch { status('Tautan ayat tersedia di alamat halaman.'); }
+  }
+
   function renderTranslation() {
     clear(ui.translationInfo);
     const translation = state.translations.find((item) => item.id === ui.version.value);
@@ -88,6 +169,11 @@
     const parts = [translation.name];
     if (translation.license) parts.push(`Lisensi: ${translation.license}`);
     if (translation.review_status) parts.push(translation.review_status);
+    if (translation.review_counts && Object.keys(translation.review_counts).length) {
+      parts.push(`Status tinjauan: ${Object.entries(translation.review_counts).map(([key, value]) => `${key} ${value}`).join(', ')}`);
+    }
+    if (translation.source_commit) parts.push(`Sumber ${translation.source_commit.slice(0, 10)}`);
+    if (translation.generated_at) parts.push(`Dibuat ${translation.generated_at}`);
     if (state.coverage) parts.push(state.coverage.known
       ? `${state.coverage.chapter_count} pasal dan ${state.coverage.verse_count} ayat tersedia`
       : 'Cakupan proxy belum dapat dipastikan');
@@ -114,9 +200,14 @@
       item.className = `verse ${verse.type || 'content'}`;
       if (!verse.type || verse.type === 'content') item.id = `verse-${verse.verse}`;
       if (verse.type !== 'title') {
-        const number = document.createElement('span');
-        number.className = 'number';
+        const number = document.createElement(verse.type === 'content' ? 'button' : 'span');
+        number.className = verse.type === 'content' ? 'verse-link' : 'number';
         number.textContent = verse.to ? `${verse.verse}–${verse.to}` : String(verse.verse);
+        if (verse.type === 'content') {
+          number.type = 'button';
+          number.title = 'Salin tautan ayat';
+          number.addEventListener('click', () => copyVerseLink(chapter.book, chapter.chapter, verse.verse));
+        }
         item.append(number);
       }
       const content = document.createElement('span');
@@ -129,6 +220,15 @@
         content.append(alias);
       }
       item.append(content);
+      if (verse.type === 'content' && !verse.alias_of) {
+        const mark = document.createElement('button');
+        mark.type = 'button'; mark.className = 'bookmark-toggle';
+        const ref = { version: ui.version.value, book: chapter.book, chapter: chapter.chapter, verse: verse.verse };
+        mark.textContent = state.bookmarks.some((saved) => sameRef(saved, ref)) ? '★' : '☆';
+        mark.setAttribute('aria-label', `Simpan ayat ${title(chapter.book)} ${chapter.chapter}:${verse.verse}`);
+        mark.addEventListener('click', () => { toggleBookmark(ref); renderVerses(chapter); });
+        item.append(mark);
+      }
       ui.verses.append(item);
     }
     if (!chapter.verses?.length) ui.verses.textContent = 'Pasal ini kosong.';
@@ -145,6 +245,8 @@
       url.searchParams.set('version', ui.version.value);
       url.searchParams.set('book', book);
       url.searchParams.set('chapter', String(number));
+      if (verse) url.searchParams.set('verse', String(verse));
+      else url.searchParams.delete('verse');
       history.replaceState(null, '', url);
       if (verse) {
         const target = chapter.verses.find((item) => item.verse <= verse && (item.to || item.verse) >= verse);
@@ -176,14 +278,14 @@
       renderTranslation();
       if (ui.book.value) await openChapter(ui.book.value, Number(ui.chapter.value));
       else ui.verses.textContent = 'Belum ada kitab pada terjemahan ini.';
-    } catch (error) { showError(ui.verses, error); }
+    } catch (error) { showError(ui.verses, error); throw error; }
   }
 
-  async function activate(api, isSample, message) {
+  async function activate(api, mode, message) {
     const response = await api.translations();
     if (!response.translations?.length) throw new Error('API belum memiliki terjemahan.');
-    state.api = api; state.sample = isSample; state.translations = response.translations;
-    ui.sourceBadge.textContent = isSample ? 'Sampel bawaan' : 'API terhubung';
+    state.api = api; state.mode = mode; state.translations = response.translations;
+    ui.sourceBadge.textContent = mode === 'pages' ? 'Data lengkap · Pages' : mode === 'remote' ? 'API terhubung' : 'Sampel bawaan';
     status(message);
     clear(ui.version);
     for (const translation of state.translations) ui.version.append(option(translation.id, translation.name));
@@ -192,21 +294,31 @@
     ui.version.value = state.translations.some((item) => item.id === requested) ? requested
       : (state.translations.find((item) => item.id === 'owb-id-l') || state.translations[0]).id;
     await selectVersion(params.get('book'), Number(params.get('chapter')) || 1);
+    if (params.get('verse')) await openChapter(ui.book.value, Number(ui.chapter.value), Number(params.get('verse')));
     clear(ui.plan);
     const { plans } = await api.plans();
     for (const plan of plans) ui.plan.append(option(plan.id, plan.name));
-    const available = !isSample && plans.length > 0;
+    const available = mode === 'remote' && plans.length > 0;
     for (const element of ui.planForm.elements) element.disabled = !available;
     ui.planSummary.textContent = available ? '' : 'Hubungkan API untuk memakai rencana baca.';
     clear(ui.planResults);
     clear(ui.searchResults);
     ui.searchSummary.textContent = '';
+    renderBookmarks();
   }
 
   async function useSample(message = 'Sampel domain publik aktif: 3 Yohanes dan Filemon.') {
     const response = await fetch('reader-sample.json');
     if (!response.ok) throw new Error('Sampel tidak dapat dimuat.');
-    await activate(sampleApi(await response.json()), true, message);
+    await activate(sampleApi(await response.json()), 'sample', message);
+  }
+
+  async function usePages() {
+    const response = await fetch('reader-data/catalog.json', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Data Pages belum tersedia.');
+    await cacheForOffline('reader-data/catalog.json', response);
+    const catalog = await response.json();
+    await activate(pagesApi(catalog), 'pages', 'Teks lengkap OWB tersedia. Edisi yang dibuka tersimpan untuk akses offline.');
   }
 
   ui.connectionForm.addEventListener('submit', async (event) => {
@@ -217,20 +329,31 @@
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Gunakan URL HTTP atau HTTPS tanpa kredensial.');
       const base = url.href.replace(/\/$/, '');
       status('Menghubungkan…');
-      await activate(remoteApi(base), false, `Terhubung ke ${base}`);
+      await activate(remoteApi(base), 'remote', `Terhubung ke ${base}`);
       try { localStorage.setItem('alkitab-api-reader-url', base); } catch { /* Storage may be unavailable. */ }
     } catch (error) { status(`Tidak terhubung: ${error.message}`); }
   });
   ui.sampleButton.addEventListener('click', async () => {
     try { localStorage.removeItem('alkitab-api-reader-url'); } catch { /* Storage may be unavailable. */ }
     ui.apiUrl.value = '';
-    try { await useSample(); } catch (error) { showError(ui.connectionStatus, error); }
+    try { await usePages(); } catch { await useSample(); }
   });
-  ui.version.addEventListener('change', () => selectVersion());
+  ui.version.addEventListener('change', () => selectVersion().catch(() => {}));
   ui.book.addEventListener('change', () => { fillChapters(); openChapter(); });
   ui.chapter.addEventListener('change', () => openChapter());
   ui.prev.addEventListener('click', () => state.current?.prev && openChapter(state.current.prev.book, state.current.prev.chapter));
   ui.next.addEventListener('click', () => state.current?.next && openChapter(state.current.next.book, state.current.next.chapter));
+  let fontSize = 17;
+  try { fontSize = Number(localStorage.getItem('alkitab-api-font-size')) || 17; } catch { /* Storage may be unavailable. */ }
+  fontSize = Math.min(26, Math.max(14, fontSize));
+  document.documentElement.style.setProperty('--verse-size', `${fontSize}px`);
+  for (const [button, delta] of [[ui.fontSmaller, -1], [ui.fontLarger, 1]]) {
+    button.addEventListener('click', () => {
+      fontSize = Math.min(26, Math.max(14, fontSize + delta));
+      document.documentElement.style.setProperty('--verse-size', `${fontSize}px`);
+      try { localStorage.setItem('alkitab-api-font-size', String(fontSize)); } catch { /* Storage may be unavailable. */ }
+    });
+  }
 
   ui.searchForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -273,12 +396,17 @@
   const today = new Date().toISOString().slice(0, 10);
   ui.planDate.value = today;
   ui.planStart.value = `${today.slice(0, 4)}-01-01`;
-  useSample().then(async () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('alkitab-api-bookmarks') || '[]');
+    if (Array.isArray(saved)) state.bookmarks = saved.filter((item) => item && typeof item.version === 'string' && typeof item.book === 'string' && Number.isInteger(item.chapter) && Number.isInteger(item.verse)).slice(0, 100);
+  } catch { /* Invalid storage is ignored. */ }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('reader-sw.js').catch(() => {});
+  usePages().catch(() => useSample()).then(async () => {
     let saved;
     try { saved = localStorage.getItem('alkitab-api-reader-url'); } catch { /* Storage may be unavailable. */ }
     if (!saved) return;
     ui.apiUrl.value = saved;
-    try { await activate(remoteApi(saved), false, `Terhubung ke ${saved}`); }
+    try { await activate(remoteApi(saved), 'remote', `Terhubung ke ${saved}`); }
     catch { status('API tersimpan belum dapat dihubungi. Sampel bawaan tetap aktif.'); }
   }).catch((error) => showError(ui.connectionStatus, error));
 })();

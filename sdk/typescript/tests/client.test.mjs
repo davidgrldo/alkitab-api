@@ -33,3 +33,11 @@ test("plan dates include a start date", async () => {
   assert.equal(requested.pathname, "/v1/plans/bible-365/dates/2026-01-02");
   assert.equal(requested.searchParams.get("start"), "2026-01-01");
 });
+
+test("metrics returns plain text", async () => {
+  const client = new AlkitabClient("https://example.test/api", async (url) => {
+    assert.equal(new URL(url).pathname, "/api/metrics");
+    return new Response("alkitab_http_requests_total 4\n", { status: 200 });
+  });
+  assert.match(await client.metrics(), /requests_total 4/);
+});

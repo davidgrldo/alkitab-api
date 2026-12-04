@@ -125,12 +125,14 @@ func TestInstalledOWB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := l.Coverage("owb-id-l")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(c.Books) != 66 || c.ChapterCount != 1189 || c.VerseCount < 30000 {
-		t.Fatalf("incomplete OWB corpus: %+v", c)
+	for _, version := range []string{"owb-id-l", "owb-id-b", "owb-id-r"} {
+		c, err := l.Coverage(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(c.Books) != 66 || c.ChapterCount != 1189 || c.VerseCount < 30000 {
+			t.Fatalf("incomplete OWB corpus %s: %+v", version, c)
+		}
 	}
 }
 

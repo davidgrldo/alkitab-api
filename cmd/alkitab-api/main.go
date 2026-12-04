@@ -40,6 +40,13 @@ func main() {
 		corsOrigin = "*"
 	}
 	srv := server.NewWithCORS(bible.New(src), corsOrigin)
+	if value := os.Getenv("ALKITAB_RATE_LIMIT_RPS"); value != "" {
+		rps, err := strconv.Atoi(value)
+		if err != nil || rps < 0 || rps > 100000 {
+			log.Fatalf("invalid ALKITAB_RATE_LIMIT_RPS %q", value)
+		}
+		srv.SetRateLimit(rps)
+	}
 	log.Printf("alkitab-api listening on %s (scrape=%v)", addr, os.Getenv("ALKITAB_SCRAPE") == "1")
 	httpSrv := &http.Server{
 		Addr:              addr,

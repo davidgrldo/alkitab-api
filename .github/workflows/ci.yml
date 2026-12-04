@@ -15,9 +15,13 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test -race ./...
-      - run: python3 -m unittest scripts.test_install_owb_id
-      - run: python3 scripts/install_owb_id.py --output "$RUNNER_TEMP/owb-id/owb-id-l.json"
+      - run: python3 -m unittest scripts.test_install_owb_id scripts.test_build_pages_data
+      - run: |
+          for edition in l b r; do
+            python3 scripts/install_owb_id.py --edition "$edition" --output "$RUNNER_TEMP/owb-id/owb-id-$edition.json"
+          done
       - run: ALKITAB_OWB_CHECK_DIR="$RUNNER_TEMP/owb-id" go test ./local -run TestInstalledOWB -v
+      - run: python3 scripts/build_pages_data.py --input "$RUNNER_TEMP/owb-id" --output "$RUNNER_TEMP/pages-data"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
