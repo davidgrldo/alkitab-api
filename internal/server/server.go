@@ -16,12 +16,22 @@ import (
 )
 
 const maxSearchLimit = 200
+const maxQueryBytes = 2048
+const maxSearchQueryBytes = 200
+const maxAlsoVersions = 3
 
 type Server struct {
-	eng *bible.Engine
+	eng           *bible.Engine
+	allowedOrigin string
 }
 
-func New(e *bible.Engine) *Server { return &Server{eng: e} }
+func New(e *bible.Engine) *Server { return NewWithCORS(e, "*") }
+
+// NewWithCORS configures the browser origin allowed to read responses.
+// An empty value disables cross-origin access; * preserves the public default.
+func NewWithCORS(e *bible.Engine, origin string) *Server {
+	return &Server{eng: e, allowedOrigin: origin}
+}
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -39,10 +49,24 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /readyz", s.readyz)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type")
+		if len(r.URL.RawQuery) > maxQueryBytes {
+			writeError(w, http.StatusBadRequest, "query string too long")
+			return
+		}
+		if s.allowedOrigin != "*" {
+			w.Header().Add("Vary", "Origin")
+		}
+		origin := r.Header.Get("Origin")
+		if s.allowedOrigin == "*" || (origin != "" && origin == s.allowedOrigin) {
+			w.Header().Set("Access-Control-Allow-Origin", s.allowedOrigin)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type")
+		}
 		if r.Method == http.MethodOptions {
+			if origin != "" && s.allowedOrigin != "*" && origin != s.allowedOrigin {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -64,6 +88,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
@@ -95,7 +120,7 @@ func (s *Server) mapErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		writeError(w, http.StatusGatewayTimeout, err.Error())
 	default:
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, "internal server error")
 	}
 }
 
@@ -170,6 +195,10 @@ func (s *Server) passage(w http.ResponseWriter, r *http.Request) {
 		s.mapErr(w, badRequest("missing query parameter 'version' or 'q'"))
 		return
 	}
+	if len(q) > maxSearchQueryBytes {
+		s.mapErr(w, badRequest("passage query too long"))
+		return
+	}
 	ref, err := bible.ParsePassage(q)
 	if err != nil {
 		s.mapErr(w, err)
@@ -242,6 +271,10 @@ func verseSpecPtr(from, to int) *bible.VerseSpec {
 }
 
 func (s *Server) writeChapter(w http.ResponseWriter, r *http.Request, c *bible.Chapter, specs []bible.VerseSpec) {
+	if raw := r.URL.Query().Get("also"); len(raw) > 128 || len(strings.Split(raw, ",")) > maxAlsoVersions {
+		s.mapErr(w, badRequest("too many comparison versions"))
+		return
+	}
 	out := bible.Chapter{Translation: c.Translation, Book: c.Book, Number: c.Number, Verses: c.Verses}
 	if len(specs) > 0 {
 		out.Verses = bible.FilterVerses(c.Verses, specs...)
@@ -343,6 +376,10 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	if q == "" {
 		writeError(w, http.StatusBadRequest, "missing query parameter 'q'")
+		return
+	}
+	if len(q) > maxSearchQueryBytes {
+		writeError(w, http.StatusBadRequest, "search query too long")
 		return
 	}
 	limit := 50

@@ -16,8 +16,15 @@ type Engine struct {
 	mu  sync.RWMutex
 	// cache holds *Chapter values that are treated as immutable after store;
 	// callers must not mutate them.
-	cache   *chapterLRU
-	indexes map[string]*searchIndex
+	cache    *chapterLRU
+	indexes  map[string]*searchIndex
+	inflight map[string]*chapterCall
+}
+
+type chapterCall struct {
+	done    chan struct{}
+	chapter *Chapter
+	err     error
 }
 
 func New(src Source) *Engine {
@@ -25,7 +32,7 @@ func New(src Source) *Engine {
 }
 
 func newEngine(src Source, cacheCap int) *Engine {
-	return &Engine{src: src, cache: newChapterLRU(cacheCap), indexes: make(map[string]*searchIndex)}
+	return &Engine{src: src, cache: newChapterLRU(cacheCap), indexes: make(map[string]*searchIndex), inflight: make(map[string]*chapterCall)}
 }
 
 // Source returns the underlying source (used by the server for listings).
@@ -46,20 +53,29 @@ func (e *Engine) ChapterContext(ctx context.Context, version, book string, chapt
 		e.mu.Unlock()
 		return c, nil
 	}
+	if call, ok := e.inflight[key]; ok {
+		e.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.chapter, call.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	call := &chapterCall{done: make(chan struct{})}
+	e.inflight[key] = call
 	e.mu.Unlock()
 
 	c, err := fetchChapter(ctx, e.src, version, book, chapter)
-	if err != nil {
-		return nil, err
-	}
 	e.mu.Lock()
-	if existing, ok := e.cache.get(key); ok {
-		e.mu.Unlock()
-		return existing, nil
+	if err == nil {
+		e.cache.put(key, c)
 	}
-	e.cache.put(key, c)
+	call.chapter, call.err = c, err
+	delete(e.inflight, key)
+	close(call.done)
 	e.mu.Unlock()
-	return c, nil
+	return c, err
 }
 
 // LoadPassage returns filtered chapters for a parsed reference, without
@@ -326,8 +342,17 @@ func (c *Chain) ChapterContext(ctx context.Context, version, book string, chapte
 func (c *Chain) AllVerses(version string) ([]VerseHit, error) {
 	for _, s := range c.sources {
 		if corp, ok := s.(Corpus); ok {
-			return corp.AllVerses(version)
+			verses, err := corp.AllVerses(version)
+			if errors.Is(err, ErrUnsupportedVersion) {
+				continue
+			}
+			return verses, err
 		}
 	}
-	return nil, ErrUnsupportedFeature
+	for _, s := range c.sources {
+		if _, err := s.Books(version); err == nil {
+			return nil, ErrUnsupportedFeature
+		}
+	}
+	return nil, ErrUnsupportedVersion
 }

@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/davidgrldo/alkitab-api/bible"
 )
@@ -40,6 +42,8 @@ type translationData struct {
 type Local struct {
 	data map[string]*translationData
 }
+
+var translationID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 func New(dataDir string) (*Local, error) {
 	l := &Local{data: map[string]*translationData{}}
@@ -89,6 +93,9 @@ func (l *Local) load(raw []byte) error {
 	if err := json.Unmarshal(raw, &fd); err != nil {
 		return err
 	}
+	if err := validateFile(&fd); err != nil {
+		return err
+	}
 	td := &translationData{
 		Translation: fd.Translation,
 		Chapters:    map[string]*bible.Chapter{},
@@ -106,6 +113,57 @@ func (l *Local) load(raw []byte) error {
 		}
 	}
 	l.data[fd.Translation.ID] = td // later load with same id overrides earlier
+	return nil
+}
+
+// validateFile rejects malformed corpora before they can overwrite a working
+// translation. A translation may contain a subset of books, but each listed
+// book must contain all chapters it declares.
+func validateFile(fd *fileData) error {
+	t := fd.Translation
+	if !translationID.MatchString(t.ID) || strings.TrimSpace(t.Name) == "" || strings.TrimSpace(t.Language) == "" {
+		return fmt.Errorf("invalid translation metadata")
+	}
+	if len(fd.Books) == 0 {
+		return fmt.Errorf("translation %s has no books", t.ID)
+	}
+	seenBooks := map[string]bool{}
+	for _, b := range fd.Books {
+		id := b.ID
+		resolved, err := bible.ResolveBookID(id)
+		if err != nil || resolved != id || seenBooks[id] {
+			return fmt.Errorf("invalid or duplicate book %q", id)
+		}
+		seenBooks[id] = true
+		if b.Chapters < 1 || len(b.ChapterData) != b.Chapters {
+			return fmt.Errorf("book %s: declared %d chapters, got %d", id, b.Chapters, len(b.ChapterData))
+		}
+		seenChapters := map[int]bool{}
+		for _, ch := range b.ChapterData {
+			if ch.Number < 1 || ch.Number > b.Chapters || seenChapters[ch.Number] {
+				return fmt.Errorf("book %s: invalid or duplicate chapter %d", id, ch.Number)
+			}
+			seenChapters[ch.Number] = true
+			if len(ch.Verses) == 0 {
+				return fmt.Errorf("book %s chapter %d: no verses", id, ch.Number)
+			}
+			seenVerses := map[int]bool{}
+			for _, v := range ch.Verses {
+				if v.Number < 1 || strings.TrimSpace(v.Content) == "" {
+					return fmt.Errorf("book %s chapter %d: invalid verse %d", id, ch.Number, v.Number)
+				}
+				if v.Type != "" && v.Type != "content" && v.Type != "title" && v.Type != "note" {
+					return fmt.Errorf("book %s chapter %d: invalid verse type %q", id, ch.Number, v.Type)
+				}
+				if v.Type == "" || v.Type == "content" {
+					if seenVerses[v.Number] {
+						return fmt.Errorf("book %s chapter %d: duplicate content verse %d", id, ch.Number, v.Number)
+					}
+					seenVerses[v.Number] = true
+				}
+			}
+		}
+	}
 	return nil
 }
 

@@ -1,0 +1,9 @@
+services:
+  alkitab-api:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      ALKITAB_DATA_DIR: /data
+    volumes:
+      - ./data:/data:ro

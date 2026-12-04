@@ -4,9 +4,44 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+type blockingSource struct {
+	*fakeSource
+	calls   atomic.Int32
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *blockingSource) Chapter(version, book string, chapter int) (*Chapter, error) {
+	s.calls.Add(1)
+	close(s.started)
+	<-s.release
+	return s.fakeSource.Chapter(version, book, chapter)
+}
+
+func TestConcurrentChapterRequestsShareFetch(t *testing.T) {
+	s := &blockingSource{fakeSource: newFake(), started: make(chan struct{}), release: make(chan struct{})}
+	e := New(s)
+	result := make(chan error, 2)
+	go func() { _, err := e.Chapter("kjv", "3john", 1); result <- err }()
+	<-s.started
+	go func() { _, err := e.Chapter("kjv", "3john", 1); result <- err }()
+	// Let the second request reach the in-flight lookup while the source blocks.
+	time.Sleep(20 * time.Millisecond)
+	close(s.release)
+	for i := 0; i < 2; i++ {
+		if err := <-result; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := s.calls.Load(); got != 1 {
+		t.Fatalf("source fetched %d times, want 1", got)
+	}
+}
 
 func newFake() *fakeSource {
 	return &fakeSource{

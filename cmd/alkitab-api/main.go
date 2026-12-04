@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/davidgrldo/alkitab-api/bible"
+	"github.com/davidgrldo/alkitab-api/internal/server"
 	"github.com/davidgrldo/alkitab-api/local"
 	"github.com/davidgrldo/alkitab-api/scrape"
-	"github.com/davidgrldo/alkitab-api/internal/server"
 )
 
 func main() {
@@ -35,12 +35,19 @@ func main() {
 	}
 
 	addr := listenAddr(os.Getenv("ALKITAB_LISTEN"), port)
-	srv := server.New(bible.New(src))
+	corsOrigin, ok := os.LookupEnv("ALKITAB_CORS_ORIGIN")
+	if !ok {
+		corsOrigin = "*"
+	}
+	srv := server.NewWithCORS(bible.New(src), corsOrigin)
 	log.Printf("alkitab-api listening on %s (scrape=%v)", addr, os.Getenv("ALKITAB_SCRAPE") == "1")
 	httpSrv := &http.Server{
 		Addr:              addr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      45 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

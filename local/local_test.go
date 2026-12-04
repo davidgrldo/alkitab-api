@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/davidgrldo/alkitab-api/bible"
@@ -50,7 +51,7 @@ func TestLocalChapter(t *testing.T) {
 
 func TestLocalRuntimeDirOverrides(t *testing.T) {
 	dir := t.TempDir()
-	custom := `{"translation":{"id":"kjv","name":"Custom","language":"en"},"books":[]}`
+	custom := `{"translation":{"id":"kjv","name":"Custom","language":"en"},"books":[{"id":"phlm","name":"Philemon","testament":"NT","chapters":1,"chapter_data":[{"number":1,"verses":[{"verse":1,"content":"Custom verse","type":"content"}]}]}]}`
 	if err := os.WriteFile(filepath.Join(dir, "kjv.json"), []byte(custom), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +62,26 @@ func TestLocalRuntimeDirOverrides(t *testing.T) {
 	trans := l.Translations()
 	if trans[0].Name != "Custom" {
 		t.Errorf("runtime override failed: %+v", trans)
+	}
+}
+
+func TestRejectMalformedBYOD(t *testing.T) {
+	base := `{"translation":{"id":"test","name":"Test","language":"en"},"books":[{"id":"phlm","chapters":1,"chapter_data":[{"number":1,"verses":[{"verse":1,"content":"one","type":"content"}]}]}]}`
+	cases := map[string]string{
+		"empty id":          strings.Replace(base, `"id":"test"`, `"id":""`, 1),
+		"no books":          strings.Replace(base, `"books":[{"id":"phlm","chapters":1,"chapter_data":[{"number":1,"verses":[{"verse":1,"content":"one","type":"content"}]}]}]`, `"books":[]`, 1),
+		"missing chapter":   strings.Replace(base, `"chapters":1`, `"chapters":2`, 1),
+		"duplicate chapter": strings.Replace(base, `"chapter_data":[{"number":1,"verses":[{"verse":1,"content":"one","type":"content"}]}]`, `"chapter_data":[{"number":1,"verses":[{"verse":1,"content":"one","type":"content"}]},{"number":1,"verses":[{"verse":2,"content":"two","type":"content"}]}]`, 1),
+		"duplicate verse":   strings.Replace(base, `{"verse":1,"content":"one","type":"content"}`, `{"verse":1,"content":"one","type":"content"},{"verse":1,"content":"two","type":"content"}`, 1),
+		"empty content":     strings.Replace(base, `"content":"one"`, `"content":" "`, 1),
+	}
+	for name, raw := range cases {
+		t.Run(name, func(t *testing.T) {
+			l := &Local{data: map[string]*translationData{}}
+			if err := l.load([]byte(raw)); err == nil {
+				t.Fatal("expected validation error")
+			}
+		})
 	}
 }
 
