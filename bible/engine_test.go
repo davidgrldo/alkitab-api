@@ -3,6 +3,7 @@ package bible
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -196,7 +197,7 @@ func TestEngineDailyDeterministic(t *testing.T) {
 		t.Fatalf("DailyVerse: %v", err)
 	}
 	h2, _ := e.DailyVerse("kjv", d)
-	if *h1 != *h2 {
+	if !reflect.DeepEqual(h1, h2) {
 		t.Errorf("same date must yield same verse: %v vs %v", h1, h2)
 	}
 	// different date should very likely differ over a few samples (not asserted strictly)

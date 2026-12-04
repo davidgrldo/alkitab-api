@@ -11,6 +11,9 @@ type Verse struct {
 	Content string `json:"content"`
 	Type    string `json:"type"`
 	Order   int    `json:"order"`
+	To      int    `json:"to,omitempty"`
+	Holds   []Ref  `json:"holds,omitempty"`
+	AliasOf *Ref   `json:"alias_of,omitempty"`
 }
 
 type Chapter struct {

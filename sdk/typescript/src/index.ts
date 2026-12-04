@@ -23,7 +23,10 @@ export interface Coverage {
   chapter_count: number;
   verse_count: number;
 }
-export interface Verse { verse: number; content: string; type: "content" | "title" | "note"; order: number }
+export interface Verse {
+  verse: number; content: string; type: "content" | "title" | "note"; order: number;
+  to?: number; holds?: Ref[]; alias_of?: Ref;
+}
 export interface Ref { book: string; chapter: number; verse: number }
 export interface Chapter {
   version: string;

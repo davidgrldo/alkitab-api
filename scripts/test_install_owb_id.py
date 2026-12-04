@@ -23,7 +23,22 @@ class InstallerTests(unittest.TestCase):
         result = convert(sample_export())
         self.assertEqual(result["translation"]["license"], "CC0-1.0")
         self.assertEqual(len(result["books"]), 66)
-        self.assertEqual([v["verse"] for v in result["books"][0]["chapter_data"][0]["verses"]], [1, 2])
+        verse = result["books"][0]["chapter_data"][0]["verses"][0]
+        self.assertEqual((verse["verse"], verse["to"]), (1, 2))
+        self.assertEqual(len(result["books"][0]["chapter_data"][0]["verses"]), 1)
+
+    def test_cross_chapter_held_verse_is_an_alias(self):
+        data = sample_export()
+        isa = next(book for book in data["books"] if book["code"] == "ISA")
+        isa["chapters"][0]["verses"] = [{"verse": 1, "text": "A shared sentence.",
+                                           "holds": ["ISA.1.1", "ISA.2.1"]}]
+        isa["chapters"].append({"chapter": 2, "verses": []})
+        result = convert(data)
+        book = next(book for book in result["books"] if book["id"] == "isa")
+        source = book["chapter_data"][0]["verses"][0]
+        alias = book["chapter_data"][1]["verses"][0]
+        self.assertEqual(len(source["holds"]), 2)
+        self.assertEqual(alias["alias_of"], {"book": "isa", "chapter": 1, "verse": 1})
 
     def test_archive_and_license_validation(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -234,6 +234,9 @@ components:
         content: {type: string}
         type: {type: string, enum: [content, title, note]}
         order: {type: integer}
+        to: {type: integer, description: Last verse covered by this textual unit}
+        holds: {type: array, items: {$ref: '#/components/schemas/Ref'}}
+        alias_of: {$ref: '#/components/schemas/Ref'}
     Ref:
       type: object
       properties:

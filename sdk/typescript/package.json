@@ -1,9 +1,12 @@
 {
   "name": "@davidgrldo/alkitab-api",
   "version": "0.4.0",
-  "private": true,
   "type": "module",
   "description": "Typed client for alkitab-api",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/davidgrldo/alkitab-api.git", "directory": "sdk/typescript"},
+  "homepage": "https://davidgrldo.github.io/alkitab-api/",
+  "publishConfig": {"access": "public"},
   "files": ["dist"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
