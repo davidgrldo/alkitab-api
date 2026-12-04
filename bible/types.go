@@ -38,11 +38,38 @@ type Book struct {
 }
 
 type Translation struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Language     string   `json:"language"`
-	Origin       string   `json:"origin,omitempty"`
-	Capabilities []string `json:"capabilities,omitempty"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Language     string         `json:"language"`
+	Edition      string         `json:"edition,omitempty"`
+	SourceURL    string         `json:"source_url,omitempty"`
+	License      string         `json:"license,omitempty"`
+	ReviewStatus string         `json:"review_status,omitempty"`
+	ReviewCounts map[string]int `json:"review_counts,omitempty"`
+	GeneratedAt  string         `json:"generated_at,omitempty"`
+	SourceCommit string         `json:"source_commit,omitempty"`
+	Origin       string         `json:"origin,omitempty"`
+	Capabilities []string       `json:"capabilities,omitempty"`
+}
+
+type BookCoverage struct {
+	Book     string `json:"book"`
+	Chapters []int  `json:"chapters"`
+	Verses   int    `json:"verses"`
+}
+
+type Coverage struct {
+	Version      string         `json:"version"`
+	Known        bool           `json:"known"`
+	Origin       string         `json:"origin"`
+	Books        []BookCoverage `json:"books,omitempty"`
+	ChapterCount int            `json:"chapter_count"`
+	VerseCount   int            `json:"verse_count"`
+}
+
+// CoverageSource reports chapters actually stored by an adapter.
+type CoverageSource interface {
+	Coverage(version string) (Coverage, error)
 }
 
 // SearchFilter narrows Search. Empty fields mean "any".
@@ -65,6 +92,7 @@ type VerseHit struct {
 	Chapter     int    `json:"chapter"`
 	Verse       Verse  `json:"verse"`
 	Snippet     string `json:"snippet,omitempty"`
+	Score       int    `json:"score,omitempty"`
 }
 
 var (

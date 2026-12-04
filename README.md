@@ -120,13 +120,29 @@ exactly when the active source can support them.
 |---|---|---|
 | GET | `/v1` | Discovery document (route list) |
 | GET | `/v1/translations` | List translations with `origin` and `capabilities` |
+| GET | `/v1/{version}/coverage` | Chapters and content-verse counts actually loaded; `known=false` for a live proxy |
 | GET | `/v1/{version}/books` | Books, chapter counts, OT/NT; `?locale=id` for Indonesian names |
 | GET | `/v1/{version}/{book}/{chapter}` | Whole chapter; `prev`/`next` pointers; `ETag` / `If-None-Match`; `?also=tb,bis` |
 | GET | `/v1/{version}/{book}/{chapter}/{verse}` | Single verse, range (`4`, `16-18`), or comma list (`16,17`, `16-18,20`); verse-level `prev`/`next`; same `?also=` and `ETag` |
 | GET | `/v1/passage?version=&q=` | Human reference (`3john 1:4-6`, `John 3:16,17`, `Yohanes 3:16`, `Matt 5:1-7:29`). Cross-chapter responses use `chapters` |
-| GET | `/v1/search?q=&version=&limit=` | Indexed search over the local corpus. Hits include a `snippet` with `**match**`. Optional `book`, `testament`, `offset`, `whole=1`. Default limit 50, max 200. Titles skipped. |
+| GET | `/v1/search?q=&version=&limit=` | Indexed search over the local corpus. Hits include a `snippet` with `**match**`. Optional `book`, `testament`, `offset`, `whole=1`, `mode=phrase\|all\|any`, `normalize=1`. Default limit 50, max 200. Titles skipped. |
 | GET | `/v1/daily?version=` | Deterministic per date & version. Optional `date=YYYY-MM-DD`, `tz=`, `book`, `testament`. Content verses only. |
 | GET | `/v1/random?version=` | Random verse (`book` / `testament` optional). `seed=` for a deterministic pick. Content verses only. |
+| GET | `/v1/plans` | Stateless reading plans: full Bible in 90/365 days or New Testament in 30 days |
+| GET | `/v1/plans/{id}/days/{day}` | Book/chapter assignments for one plan day; text is fetched through chapter endpoints |
+| GET | `/v1/plans/{id}/dates/{date}?start=YYYY-MM-DD` | Reading assignment for a calendar date, counted from the plan start date |
+
+The default search behavior remains the original substring match. Set
+`mode=phrase` for a contiguous phrase, `mode=all` for every query term, or
+`mode=any` for at least one term. The new modes rank exact phrases first and
+include a numeric `score`. `normalize=1` maps common historical Malay spellings
+(`oe`, `tj`, `dj`, `nj`, `sj`) to modern forms on both sides of the comparison;
+this is a convenience match, not a full linguistic transliteration.
+
+Translation metadata may include `edition`, `source_url`, `license`, and
+`review_status`. Check `/v1/{version}/coverage` before assuming a BYOD file is
+complete: the embedded KJV sample has only two books. Proxy coverage is unknown
+until chapters are fetched and is reported as `known=false`.
 
 For example, search a loaded corpus with
 `/v1/search?version=kjv&q=truth&limit=2`, or compare a verse with
@@ -187,6 +203,29 @@ Or write the format by hand — one JSON file per translation in
 A runtime file with the same `id` overrides the embedded sample. Safe
 public-domain candidates: KJV, BBE, and 19th-century Indonesian works such as
 Klinkert (1863/1879) and Melayu Baba (1913).
+
+### Indonesian CC0 translation
+
+[Open Word Bible's Indonesian literal edition](https://openwordbible.org/id/download/)
+is a complete 66-book translation dedicated to CC0. Its publisher states that
+sentences remain AI-assisted drafts until reviewed. The installer preserves
+this review warning and licence in `/v1/translations` metadata. To install the
+current export as BYOD data (Python 3 required):
+
+```bash
+python3 scripts/install_owb_id.py
+ALKITAB_DATA_DIR=./data go run ./cmd/alkitab-api
+curl localhost:3000/v1/owb-id-l/john/3/16
+```
+
+The installer checks the upstream export's edition, licence, numbering, and
+completeness before writing `data/owb-id-l.json`. Use `--archive path/to/zip`
+to convert a previously downloaded export and `--output` to choose a target.
+The text is downloaded at installation time; its wording and review state may
+change as the upstream project updates its export.
+
+API consumers can use the [OpenAPI 3.1 contract](openapi.yaml) or the
+[TypeScript client](sdk/typescript/README.md).
 
 The loader validates every file at startup. Each listed book must have every
 declared chapter, with unique chapter numbers and unique content verse numbers;

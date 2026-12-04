@@ -219,3 +219,30 @@ func (l *Local) AllVerses(version string) ([]bible.VerseHit, error) {
 	}
 	return out, nil
 }
+
+func (l *Local) Coverage(version string) (bible.Coverage, error) {
+	td, ok := l.data[version]
+	if !ok {
+		return bible.Coverage{}, bible.ErrUnsupportedVersion
+	}
+	out := bible.Coverage{Version: version, Known: true, Origin: "local", Books: make([]bible.BookCoverage, 0, len(td.Books))}
+	for _, b := range td.Books {
+		entry := bible.BookCoverage{Book: b.ID}
+		for ch := 1; ch <= b.Chapters; ch++ {
+			c, ok := td.Chapters[fmt.Sprintf("%s:%d", b.ID, ch)]
+			if !ok {
+				continue
+			}
+			entry.Chapters = append(entry.Chapters, ch)
+			out.ChapterCount++
+			for _, v := range c.Verses {
+				if v.Type == "" || v.Type == "content" {
+					entry.Verses++
+					out.VerseCount++
+				}
+			}
+		}
+		out.Books = append(out.Books, entry)
+	}
+	return out, nil
+}

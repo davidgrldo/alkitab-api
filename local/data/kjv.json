@@ -1,5 +1,5 @@
 {
-  "translation": {"id": "kjv", "name": "King James Version", "language": "en"},
+  "translation": {"id": "kjv", "name": "King James Version", "language": "en", "edition": "embedded sample", "license": "Public Domain"},
   "books": [
     {
       "id": "3john", "name": "3 John", "abbr": "3John", "testament": "NT", "chapters": 1,

@@ -37,6 +37,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1", s.discovery)
 	mux.HandleFunc("GET /v1/translations", s.translations)
+	mux.HandleFunc("GET /v1/{version}/coverage", s.coverage)
 	mux.HandleFunc("GET /v1/{version}/books", s.books)
 	mux.HandleFunc("GET /v1/{version}/{book}/{chapter}/{verse}", s.chapterVerse)
 	mux.HandleFunc("GET /v1/{version}/{book}/{chapter}", s.chapter)
@@ -44,6 +45,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/search", s.search)
 	mux.HandleFunc("GET /v1/daily", s.daily)
 	mux.HandleFunc("GET /v1/random", s.random)
+	mux.HandleFunc("GET /v1/plans", s.plans)
+	mux.HandleFunc("GET /v1/plans/{id}/days/{day}", s.planDay)
+	mux.HandleFunc("GET /v1/plans/{id}/dates/{date}", s.planDate)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 	})
@@ -129,6 +133,7 @@ func (s *Server) discovery(w http.ResponseWriter, r *http.Request) {
 		"version": "v1",
 		"endpoints": []string{
 			"GET /v1/translations",
+			"GET /v1/{version}/coverage",
 			"GET /v1/{version}/books",
 			"GET /v1/{version}/{book}/{chapter}",
 			"GET /v1/{version}/{book}/{chapter}/{verse}",
@@ -136,6 +141,9 @@ func (s *Server) discovery(w http.ResponseWriter, r *http.Request) {
 			"GET /v1/search",
 			"GET /v1/daily",
 			"GET /v1/random",
+			"GET /v1/plans",
+			"GET /v1/plans/{id}/days/{day}",
+			"GET /v1/plans/{id}/dates/{date}",
 		},
 	})
 }
@@ -152,6 +160,15 @@ func (s *Server) translations(w http.ResponseWriter, r *http.Request) {
 	ts := s.eng.Catalog()
 	sort.Slice(ts, func(i, j int) bool { return ts[i].ID < ts[j].ID })
 	writeJSON(w, map[string]any{"translations": ts})
+}
+
+func (s *Server) coverage(w http.ResponseWriter, r *http.Request) {
+	c, err := s.eng.Coverage(r.PathValue("version"))
+	if err != nil {
+		s.mapErr(w, err)
+		return
+	}
+	writeJSON(w, c)
 }
 
 func (s *Server) books(w http.ResponseWriter, r *http.Request) {
@@ -431,7 +448,22 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	}
 	wh := strings.ToLower(r.URL.Query().Get("whole"))
 	f.WholeWord = wh == "1" || wh == "true"
-	hits, err := s.eng.SearchFiltered(version, q, f)
+	mode := strings.ToLower(r.URL.Query().Get("mode"))
+	if mode != "" && mode != "phrase" && mode != "all" && mode != "any" {
+		s.mapErr(w, badRequest("invalid search mode"))
+		return
+	}
+	normalize := r.URL.Query().Get("normalize") == "1"
+	var hits []bible.VerseHit
+	var err error
+	if mode == "" && !normalize {
+		hits, err = s.eng.SearchFiltered(version, q, f)
+	} else {
+		if mode == "" {
+			mode = "phrase"
+		}
+		hits, err = s.eng.SearchAdvanced(version, q, f, mode, normalize)
+	}
 	if err != nil {
 		s.mapErr(w, err)
 		return
@@ -478,6 +510,43 @@ func (s *Server) random(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, h)
+}
+
+func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{"plans": bible.ReadingPlans()})
+}
+
+func (s *Server) planDay(w http.ResponseWriter, r *http.Request) {
+	day, err := strconv.Atoi(r.PathValue("day"))
+	if err != nil {
+		s.mapErr(w, badRequest("invalid day"))
+		return
+	}
+	result, err := bible.ReadingPlanDay(r.PathValue("id"), day)
+	if err != nil {
+		s.mapErr(w, err)
+		return
+	}
+	writeJSON(w, result)
+}
+
+func (s *Server) planDate(w http.ResponseWriter, r *http.Request) {
+	startRaw := r.URL.Query().Get("start")
+	start, startErr := time.Parse("2006-01-02", startRaw)
+	date, dateErr := time.Parse("2006-01-02", r.PathValue("date"))
+	if startErr != nil || dateErr != nil {
+		s.mapErr(w, badRequest("invalid start or date; use YYYY-MM-DD"))
+		return
+	}
+	day := int(date.Sub(start).Hours()/24) + 1
+	result, err := bible.ReadingPlanDay(r.PathValue("id"), day)
+	if err != nil {
+		s.mapErr(w, err)
+		return
+	}
+	result.Date = date.Format("2006-01-02")
+	result.StartDate = start.Format("2006-01-02")
+	writeJSON(w, result)
 }
 
 func (s *Server) sampleParams(r *http.Request) (string, bible.SampleFilter, error) {

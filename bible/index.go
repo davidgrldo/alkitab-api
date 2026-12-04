@@ -78,6 +78,72 @@ func (ix *searchIndex) lookup(query string, f SearchFilter) []VerseHit {
 	return out
 }
 
+var oldSpelling = strings.NewReplacer("oe", "u", "tj", "c", "dj", "j", "nj", "ny", "sj", "sy")
+
+func normalizeSearch(s string, old bool) string {
+	s = strings.ToLower(s)
+	if old {
+		s = oldSpelling.Replace(s)
+	}
+	return s
+}
+
+func (ix *searchIndex) lookupAdvanced(query string, f SearchFilter, mode string, normalize bool) []VerseHit {
+	needle := normalizeSearch(strings.TrimSpace(query), normalize)
+	terms := tokenize(needle)
+	if len(terms) == 0 {
+		return nil
+	}
+	type ranked struct {
+		hit VerseHit
+	}
+	var results []ranked
+	for _, hit := range ix.hits {
+		if !matchHit(hit, f.Book, f.Testament) {
+			continue
+		}
+		content := normalizeSearch(hit.Verse.Content, normalize)
+		matched := 0
+		for _, term := range terms {
+			if (f.WholeWord && containsWord(content, term)) || (!f.WholeWord && strings.Contains(content, term)) {
+				matched++
+			}
+		}
+		phrase := strings.Contains(content, needle)
+		if f.WholeWord {
+			phrase = containsWord(content, needle)
+		}
+		switch mode {
+		case "phrase":
+			if !phrase {
+				continue
+			}
+		case "all":
+			if matched != len(terms) {
+				continue
+			}
+		case "any":
+			if matched == 0 {
+				continue
+			}
+		default:
+			continue
+		}
+		hit.Score = matched
+		if phrase {
+			hit.Score += 10
+		}
+		hit.Snippet = HighlightSnippet(hit.Verse.Content, query, 40)
+		results = append(results, ranked{hit: hit})
+	}
+	sort.SliceStable(results, func(i, j int) bool { return results[i].hit.Score > results[j].hit.Score })
+	out := make([]VerseHit, len(results))
+	for i, result := range results {
+		out[i] = result.hit
+	}
+	return out
+}
+
 func uniqueSorted(a []int) []int {
 	if len(a) == 0 {
 		return a
