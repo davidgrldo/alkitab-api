@@ -149,6 +149,17 @@ paths:
         '200': {description: Chapter assignments for one day, content: {application/json: {schema: {$ref: '#/components/schemas/PlanDay'}}}}
         '400': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+  /v1/plans/{id}/dates/{date}:
+    get:
+      operationId: getPlanDate
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: date, in: path, required: true, schema: {type: string, format: date}}
+        - {name: start, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200': {description: Chapter assignments for one calendar date, content: {application/json: {schema: {$ref: '#/components/schemas/PlanDay'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
   /healthz:
     get:
       operationId: health
@@ -274,3 +285,5 @@ components:
         day: {type: integer}
         days: {type: integer}
         readings: {type: array, items: {$ref: '#/components/schemas/Reading'}}
+        date: {type: string, format: date}
+        start_date: {type: string, format: date}

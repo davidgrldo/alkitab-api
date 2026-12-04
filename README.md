@@ -130,6 +130,7 @@ exactly when the active source can support them.
 | GET | `/v1/random?version=` | Random verse (`book` / `testament` optional). `seed=` for a deterministic pick. Content verses only. |
 | GET | `/v1/plans` | Stateless reading plans: full Bible in 90/365 days or New Testament in 30 days |
 | GET | `/v1/plans/{id}/days/{day}` | Book/chapter assignments for one plan day; text is fetched through chapter endpoints |
+| GET | `/v1/plans/{id}/dates/{date}?start=YYYY-MM-DD` | Reading assignment for a calendar date, counted from the plan start date |
 
 The default search behavior remains the original substring match. Set
 `mode=phrase` for a contiguous phrase, `mode=all` for every query term, or

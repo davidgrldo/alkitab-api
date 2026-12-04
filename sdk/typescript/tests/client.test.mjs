@@ -22,3 +22,14 @@ test("API errors retain status and message", async () => {
   await assert.rejects(client.coverage("missing"), (error) =>
     error instanceof ApiError && error.status === 404 && error.message === "not found");
 });
+
+test("plan dates include a start date", async () => {
+  let requested;
+  const client = new AlkitabClient("https://example.test", async (url) => {
+    requested = new URL(url);
+    return new Response(JSON.stringify({ plan: "bible-365", day: 2, days: 365, readings: [] }), { status: 200 });
+  });
+  await client.planDate("bible-365", "2026-01-02", "2026-01-01");
+  assert.equal(requested.pathname, "/v1/plans/bible-365/dates/2026-01-02");
+  assert.equal(requested.searchParams.get("start"), "2026-01-01");
+});

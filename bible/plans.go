@@ -15,10 +15,12 @@ type PlanInfo struct {
 }
 
 type PlanDay struct {
-	Plan     string    `json:"plan"`
-	Day      int       `json:"day"`
-	Days     int       `json:"days"`
-	Readings []Reading `json:"readings"`
+	Plan      string    `json:"plan"`
+	Day       int       `json:"day"`
+	Days      int       `json:"days"`
+	Readings  []Reading `json:"readings"`
+	Date      string    `json:"date,omitempty"`
+	StartDate string    `json:"start_date,omitempty"`
 }
 
 var plans = []PlanInfo{

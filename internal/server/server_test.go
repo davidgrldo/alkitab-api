@@ -111,6 +111,11 @@ func TestCoverageAndPlans(t *testing.T) {
 	if len(day["readings"].([]any)) == 0 {
 		t.Fatalf("empty day: %v", day)
 	}
+	byDate := getJSON(t, h, "/v1/plans/bible-365/dates/2026-01-02?start=2026-01-01", 200)
+	if byDate["day"] != float64(2) || byDate["date"] != "2026-01-02" {
+		t.Fatalf("date assignment: %v", byDate)
+	}
+	getJSON(t, h, "/v1/plans/bible-365/dates/2025-12-31?start=2026-01-01", 400)
 	getJSON(t, h, "/v1/plans/bible-365/days/366", 400)
 }
 

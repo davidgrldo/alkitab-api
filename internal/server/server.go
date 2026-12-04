@@ -47,6 +47,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/random", s.random)
 	mux.HandleFunc("GET /v1/plans", s.plans)
 	mux.HandleFunc("GET /v1/plans/{id}/days/{day}", s.planDay)
+	mux.HandleFunc("GET /v1/plans/{id}/dates/{date}", s.planDate)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 	})
@@ -142,6 +143,7 @@ func (s *Server) discovery(w http.ResponseWriter, r *http.Request) {
 			"GET /v1/random",
 			"GET /v1/plans",
 			"GET /v1/plans/{id}/days/{day}",
+			"GET /v1/plans/{id}/dates/{date}",
 		},
 	})
 }
@@ -525,6 +527,25 @@ func (s *Server) planDay(w http.ResponseWriter, r *http.Request) {
 		s.mapErr(w, err)
 		return
 	}
+	writeJSON(w, result)
+}
+
+func (s *Server) planDate(w http.ResponseWriter, r *http.Request) {
+	startRaw := r.URL.Query().Get("start")
+	start, startErr := time.Parse("2006-01-02", startRaw)
+	date, dateErr := time.Parse("2006-01-02", r.PathValue("date"))
+	if startErr != nil || dateErr != nil {
+		s.mapErr(w, badRequest("invalid start or date; use YYYY-MM-DD"))
+		return
+	}
+	day := int(date.Sub(start).Hours()/24) + 1
+	result, err := bible.ReadingPlanDay(r.PathValue("id"), day)
+	if err != nil {
+		s.mapErr(w, err)
+		return
+	}
+	result.Date = date.Format("2006-01-02")
+	result.StartDate = start.Format("2006-01-02")
 	writeJSON(w, result)
 }
 

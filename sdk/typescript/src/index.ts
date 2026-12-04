@@ -38,7 +38,7 @@ export interface VerseHit { version: string; book: string; chapter: number; vers
 export interface SearchResponse { hits: VerseHit[]; total: number; offset: number }
 export interface PlanInfo { id: string; name: string; days: number; scope: string; chapters: number }
 export interface Reading { book: string; chapter: number }
-export interface PlanDay { plan: string; day: number; days: number; readings: Reading[] }
+export interface PlanDay { plan: string; day: number; days: number; readings: Reading[]; date?: string; start_date?: string }
 export interface MultiChapterPassage {
   version: string;
   book: string;
@@ -103,4 +103,7 @@ export class AlkitabClient {
   }
   plans(): Promise<{ plans: PlanInfo[] }> { return this.get("v1/plans") }
   planDay(id: string, day: number): Promise<PlanDay> { return this.get(`v1/plans/${encodeURIComponent(id)}/days/${day}`) }
+  planDate(id: string, date: string, start: string): Promise<PlanDay> {
+    return this.get(`v1/plans/${encodeURIComponent(id)}/dates/${encodeURIComponent(date)}`, { start });
+  }
 }
