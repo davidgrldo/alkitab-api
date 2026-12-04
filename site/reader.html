@@ -6,7 +6,7 @@
   <meta name="description" content="Baca, cari, dan ikuti rencana baca Alkitab melalui alkitab-api.">
   <title>Pembaca · alkitab-api</title>
   <link rel="stylesheet" href="reader.css">
-  <script defer src="reader.js"></script>
+  <script type="module" src="reader.js"></script>
 </head>
 <body>
   <header class="site-header">
@@ -31,7 +31,7 @@
       <div>
         <p class="eyebrow">Sumber data</p>
         <h2 id="connectionTitle">Data dan API</h2>
-        <p class="muted">Data lengkap tersedia di Pages. Jika Anda menjalankan server alkitab-api sendiri, hubungkan alamatnya untuk memakai rencana baca. Alamat disimpan hanya di browser ini.</p>
+        <p class="muted">Data lengkap, pencarian, perbandingan edisi, dan rencana baca tersedia di Pages. Hubungkan server alkitab-api sendiri untuk memakai terjemahan lain. Alamat disimpan hanya di browser ini.</p>
       </div>
       <form id="connectionForm" class="connection-form">
         <label for="apiUrl">Alamat dasar API</label>
@@ -70,6 +70,15 @@
         </div>
         <p id="translationInfo" class="source-info"></p>
         <div id="verses" class="verses" aria-live="polite"></div>
+        <section id="comparisonPanel" class="comparison" aria-labelledby="comparisonTitle" hidden>
+          <div class="section-head"><h3 id="comparisonTitle">Bandingkan edisi</h3>
+            <label for="compareSelect">Edisi lain <select id="compareSelect"></select></label></div>
+          <p id="compareStatus" class="muted" role="status"></p>
+          <div class="compare-grid">
+            <div><h4 id="compareLeftTitle"></h4><div id="compareLeft"></div></div>
+            <div><h4 id="compareRightTitle"></h4><div id="compareRight"></div></div>
+          </div>
+        </section>
       </section>
 
       <aside class="sidebar">
@@ -78,6 +87,11 @@
           <h2 id="bookmarksTitle">Penanda ayat</h2>
           <p class="muted">Disimpan hanya di browser ini.</p>
           <div id="bookmarkResults" class="result-list"></div>
+          <div class="bookmark-actions">
+            <button type="button" id="exportBookmarks" class="button secondary">Ekspor penanda</button>
+            <label for="importBookmarks" class="button secondary">Impor penanda</label>
+            <input id="importBookmarks" type="file" accept=".json,application/json" class="visually-hidden">
+          </div>
         </section>
         <section class="panel tool" aria-labelledby="searchTitle">
           <p class="eyebrow">Temukan</p>

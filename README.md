@@ -265,13 +265,24 @@ The microsite is live at
 **[davidgrldo.github.io/alkitab-api](https://davidgrldo.github.io/alkitab-api/)**.
 Its [reader](https://davidgrldo.github.io/alkitab-api/reader.html) runs on
 GitHub Pages with all three Open Word Bible Indonesian editions. It supports
-client-side search, direct verse links, local bookmarks, font sizing, and
-offline reading after an edition is opened. A small KJV sample remains the
-fallback while the full data is unavailable. Enter the URL of a running API
-server to use its reading plans and any separately installed translations.
-GitHub Pages serves static data; it cannot run the Go API. The Pages workflow
-validates and refreshes the CC0 data weekly, then records the source commit,
-review counts, and change summary in its Actions run. The same metadata is
-visible in the reader. For public Go deployments, use `ALKITAB_RATE_LIMIT_RPS`
+search in a Web Worker, side-by-side edition comparison, the same 90/365-day
+and New Testament reading plans as the Go API, direct verse links, local
+bookmarks with JSON import/export, font sizing, and offline reading after an
+edition is opened. A small KJV sample remains the fallback while the full
+data is unavailable. Enter the URL of a running API server to use separately
+installed translations. GitHub Pages serves static data; it cannot run Go.
+
+The [Pages workflow](.github/workflows/pages.yml) checks OWB exports weekly.
+When the data changes, it uploads a candidate artifact and opens a GitHub
+issue showing changed verse units, source commits, and review counts. The
+published data stays in place until the workflow is run manually with its
+`approve_sha` input set to the full candidate catalog hash from the issue.
+Approval saves the previous data as an `owb-snapshot-...` release before
+deploying. To restore a saved snapshot, run the workflow manually with
+`rollback_tag` set to that release tag. The `snapshot_current` input archives
+the current data without waiting for a change. A push that changes the site
+uses the published data until a new candidate is approved.
+
+For public Go deployments, use `ALKITAB_RATE_LIMIT_RPS`
 and monitor `/metrics`; the concurrent request test and `go test ./internal/server -run '^$' -bench BenchmarkSearch -benchmem`
 provide a load baseline.

@@ -15,7 +15,7 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test -race ./...
-      - run: python3 -m unittest scripts.test_install_owb_id scripts.test_build_pages_data
+      - run: python3 -m unittest scripts.test_install_owb_id scripts.test_build_pages_data scripts.test_review_owb_update
       - run: |
           for edition in l b r; do
             python3 scripts/install_owb_id.py --edition "$edition" --output "$RUNNER_TEMP/owb-id/owb-id-$edition.json"
@@ -29,3 +29,5 @@ jobs:
         working-directory: sdk/typescript
       - run: npm run build && npm test
         working-directory: sdk/typescript
+      - run: node --test site/reader.test.mjs
+      - run: node --check site/reader.js && node --check site/reader-search-worker.js && node --check site/reader-sw.js

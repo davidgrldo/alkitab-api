@@ -3,19 +3,34 @@ name: pages
 on:
   push:
     branches: [master]
-    paths: ["site/**", "scripts/install_owb_id.py", "scripts/build_pages_data.py", ".github/workflows/pages.yml"]
+    paths: ["site/**", "scripts/install_owb_id.py", "scripts/build_pages_data.py", "scripts/review_owb_update.py", "scripts/fetch_pages_snapshot.py", ".github/workflows/pages.yml"]
   schedule:
     - cron: '19 3 * * 1'
   workflow_dispatch:
+    inputs:
+      approve_sha:
+        description: Full SHA-256 of the reviewed candidate catalog
+        required: false
+        type: string
+      rollback_tag:
+        description: Existing owb-snapshot-... release tag to restore
+        required: false
+        type: string
+      snapshot_current:
+        description: Archive the currently published data without replacing it
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
+  issues: write
   pages: write
   id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -28,7 +43,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Download and validate all Indonesian editions
+      - name: Download and validate current candidate
         run: |
           mkdir -p "$RUNNER_TEMP/owb" "$RUNNER_TEMP/pages"
           cp -a site/. "$RUNNER_TEMP/pages/"
@@ -36,12 +51,67 @@ jobs:
             python3 scripts/install_owb_id.py --edition "$edition" --output "$RUNNER_TEMP/owb/owb-id-$edition.json"
           done
           ALKITAB_OWB_CHECK_DIR="$RUNNER_TEMP/owb" go test ./local -run TestInstalledOWB -v
-      - name: Build reader data and report changes
+          python3 scripts/build_pages_data.py --input "$RUNNER_TEMP/owb" --output "$RUNNER_TEMP/candidate" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify currently published snapshot
+        run: python3 scripts/fetch_pages_snapshot.py --output "$RUNNER_TEMP/previous"
+      - name: Download requested rollback snapshot
+        if: inputs.rollback_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROLLBACK_TAG: ${{ inputs.rollback_tag }}
         run: |
-          curl -fsSL --max-time 15 https://davidgrldo.github.io/alkitab-api/reader-data/catalog.json -o "$RUNNER_TEMP/previous-catalog.json" || rm -f "$RUNNER_TEMP/previous-catalog.json"
-          python3 scripts/build_pages_data.py --input "$RUNNER_TEMP/owb" --output "$RUNNER_TEMP/pages/reader-data" --previous "$RUNNER_TEMP/previous-catalog.json" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$ROLLBACK_TAG" =~ ^owb-snapshot-[a-f0-9]{12}$ ]] || exit 1
+          mkdir -p "$RUNNER_TEMP/rollback"
+          gh release download "$ROLLBACK_TAG" --repo "$GITHUB_REPOSITORY" --pattern owb-reader-data.tar.gz --dir "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/owb-reader-data.tar.gz" -C "$RUNNER_TEMP/rollback"
+      - name: Review data and choose deploy source
+        id: gate
+        env:
+          APPROVE_SHA: ${{ inputs.approve_sha }}
+          ROLLBACK_TAG: ${{ inputs.rollback_tag }}
+        run: |
+          args=(--candidate "$RUNNER_TEMP/candidate" --previous "$RUNNER_TEMP/previous" --output "$RUNNER_TEMP/pages/reader-data" --event "$GITHUB_EVENT_NAME" --report "$RUNNER_TEMP/owb-review.md" --result "$RUNNER_TEMP/owb-review.json")
+          if [ -n "$APPROVE_SHA" ]; then args+=(--approve-sha "$APPROVE_SHA"); fi
+          if [ -n "$ROLLBACK_TAG" ]; then args+=(--rollback "$RUNNER_TEMP/rollback"); fi
+          python3 scripts/review_owb_update.py "${args[@]}"
+          cat "$RUNNER_TEMP/owb-review.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "mode=$(jq -r .mode "$RUNNER_TEMP/owb-review.json")" >> "$GITHUB_OUTPUT"
+          echo "changed=$(jq -r .changed "$RUNNER_TEMP/owb-review.json")" >> "$GITHUB_OUTPUT"
+          echo "deploy=$(jq -r .deploy "$RUNNER_TEMP/owb-review.json")" >> "$GITHUB_OUTPUT"
+          echo "snapshot_previous=$(jq -r .snapshot_previous "$RUNNER_TEMP/owb-review.json")" >> "$GITHUB_OUTPUT"
+          echo "candidate_sha=$(jq -r .candidate_sha "$RUNNER_TEMP/owb-review.json")" >> "$GITHUB_OUTPUT"
+          echo "previous_tag=$(jq -r .previous_tag "$RUNNER_TEMP/owb-review.json")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.changed == 'true' && steps.gate.outputs.mode != 'candidate' && inputs.rollback_tag == ''
+        with:
+          name: owb-candidate
+          path: ${{ runner.temp }}/candidate
+          retention-days: 90
+      - name: Open review issue for new upstream data
+        if: steps.gate.outputs.changed == 'true' && steps.gate.outputs.mode != 'candidate' && inputs.rollback_tag == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ steps.gate.outputs.candidate_sha }}
+        run: |
+          title="OWB update ${CANDIDATE_SHA:0:12}"
+          if ! gh issue list --repo "$GITHUB_REPOSITORY" --state open --json title --jq '.[].title' | grep -Fxq "$title"; then
+            printf '\nCandidate artifact: https://github.com/%s/actions/runs/%s\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$RUNNER_TEMP/owb-review.md"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/owb-review.md"
+          fi
+      - name: Preserve published snapshot before replacement
+        if: steps.gate.outputs.snapshot_previous == 'true' || inputs.snapshot_current == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_TAG: ${{ steps.gate.outputs.previous_tag }}
+        run: |
+          if ! gh release view "$SNAPSHOT_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            tar -czf "$RUNNER_TEMP/owb-reader-data.tar.gz" -C "$RUNNER_TEMP/previous" .
+            gh release create "$SNAPSHOT_TAG" "$RUNNER_TEMP/owb-reader-data.tar.gz" --repo "$GITHUB_REPOSITORY" --title "OWB Pages snapshot $SNAPSHOT_TAG" --notes "Previous CC0 OWB reader data saved before a reviewed update or rollback."
+          fi
       - uses: actions/upload-pages-artifact@v3
+        if: steps.gate.outputs.deploy == 'true'
         with:
           path: ${{ runner.temp }}/pages
       - id: deployment
         uses: actions/deploy-pages@v4
+        if: steps.gate.outputs.deploy == 'true'
