@@ -101,3 +101,35 @@ func TestLocalAllVerses(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalCoverage(t *testing.T) {
+	l, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := l.Coverage("kjv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Known || c.ChapterCount != 2 || c.VerseCount != 39 || len(c.Books) != 2 {
+		t.Fatalf("coverage: %+v", c)
+	}
+}
+
+func TestInstalledOWB(t *testing.T) {
+	dir := os.Getenv("ALKITAB_OWB_CHECK_DIR")
+	if dir == "" {
+		t.Skip("set ALKITAB_OWB_CHECK_DIR to check a downloaded OWB corpus")
+	}
+	l, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := l.Coverage("owb-id-l")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Books) != 66 || c.ChapterCount != 1189 || c.VerseCount < 30000 {
+		t.Fatalf("incomplete OWB corpus: %+v", c)
+	}
+}

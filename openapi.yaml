@@ -1,0 +1,276 @@
+openapi: 3.1.0
+info:
+  title: alkitab-api
+  version: 0.4.0
+  description: Bible reading API. Translation rights and review status are reported per translation.
+servers:
+  - url: http://localhost:3000
+paths:
+  /v1:
+    get:
+      operationId: discover
+      responses:
+        '200': {description: Route discovery, content: {application/json: {schema: {type: object}}}}
+  /v1/translations:
+    get:
+      operationId: listTranslations
+      responses:
+        '200':
+          description: Available translations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  translations: {type: array, items: {$ref: '#/components/schemas/Translation'}}
+  /v1/{version}/coverage:
+    get:
+      operationId: getCoverage
+      parameters:
+        - {$ref: '#/components/parameters/version'}
+      responses:
+        '200': {description: Known local coverage or unknown proxy coverage, content: {application/json: {schema: {$ref: '#/components/schemas/Coverage'}}}}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/{version}/books:
+    get:
+      operationId: listBooks
+      parameters:
+        - {$ref: '#/components/parameters/version'}
+        - {name: locale, in: query, schema: {type: string, enum: [en, id]}}
+      responses:
+        '200':
+          description: Books advertised by the translation source
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  books: {type: array, items: {$ref: '#/components/schemas/Book'}}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/{version}/{book}/{chapter}:
+    get:
+      operationId: getChapter
+      parameters:
+        - {$ref: '#/components/parameters/version'}
+        - {$ref: '#/components/parameters/book'}
+        - {$ref: '#/components/parameters/chapter'}
+        - {$ref: '#/components/parameters/also'}
+      responses:
+        '200': {description: Chapter and optional comparison, content: {application/json: {schema: {$ref: '#/components/schemas/Chapter'}}}}
+        '304': {description: ETag matched}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '502': {$ref: '#/components/responses/Error'}
+  /v1/{version}/{book}/{chapter}/{verse}:
+    get:
+      operationId: getVerses
+      parameters:
+        - {$ref: '#/components/parameters/version'}
+        - {$ref: '#/components/parameters/book'}
+        - {$ref: '#/components/parameters/chapter'}
+        - {name: verse, in: path, required: true, schema: {type: string}, description: 'One verse, range, or comma list, e.g. 16-18,20'}
+        - {$ref: '#/components/parameters/also'}
+      responses:
+        '200': {description: Selected verses, content: {application/json: {schema: {$ref: '#/components/schemas/Chapter'}}}}
+        '304': {description: ETag matched}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/passage:
+    get:
+      operationId: getPassage
+      parameters:
+        - {name: version, in: query, required: true, schema: {type: string}}
+        - {name: q, in: query, required: true, schema: {type: string, maxLength: 200}, description: 'Human reference, e.g. John 3:16 or Matt 5:1-7:29'}
+      responses:
+        '200': {description: One or more selected chapters, content: {application/json: {schema: {type: object}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/search:
+    get:
+      operationId: search
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, maxLength: 200}}
+        - {name: version, in: query, schema: {type: string}}
+        - {name: mode, in: query, schema: {type: string, enum: [phrase, all, any]}, description: Omit for legacy substring search}
+        - {name: normalize, in: query, schema: {type: integer, enum: [0, 1]}, description: Map common old Malay spellings to modern spelling}
+        - {name: whole, in: query, schema: {type: integer, enum: [0, 1]}}
+        - {name: book, in: query, schema: {type: string}}
+        - {name: testament, in: query, schema: {type: string, enum: [OT, NT]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0}}
+      responses:
+        '200': {description: Search hits, content: {application/json: {schema: {$ref: '#/components/schemas/SearchResponse'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '501': {$ref: '#/components/responses/Error'}
+  /v1/daily:
+    get:
+      operationId: dailyVerse
+      parameters:
+        - {name: version, in: query, schema: {type: string}}
+        - {name: date, in: query, schema: {type: string, format: date}}
+        - {name: tz, in: query, schema: {type: string}}
+        - {name: book, in: query, schema: {type: string}}
+        - {name: testament, in: query, schema: {type: string, enum: [OT, NT]}}
+      responses:
+        '200': {description: Deterministic daily verse, content: {application/json: {schema: {$ref: '#/components/schemas/VerseHit'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '501': {$ref: '#/components/responses/Error'}
+  /v1/random:
+    get:
+      operationId: randomVerse
+      parameters:
+        - {name: version, in: query, schema: {type: string}}
+        - {name: seed, in: query, schema: {type: integer}}
+        - {name: book, in: query, schema: {type: string}}
+        - {name: testament, in: query, schema: {type: string, enum: [OT, NT]}}
+      responses:
+        '200': {description: Random verse, content: {application/json: {schema: {$ref: '#/components/schemas/VerseHit'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '501': {$ref: '#/components/responses/Error'}
+  /v1/plans:
+    get:
+      operationId: listPlans
+      responses:
+        '200':
+          description: Stateless reading plan catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plans: {type: array, items: {$ref: '#/components/schemas/PlanInfo'}}
+  /v1/plans/{id}/days/{day}:
+    get:
+      operationId: getPlanDay
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: day, in: path, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Chapter assignments for one day, content: {application/json: {schema: {$ref: '#/components/schemas/PlanDay'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /healthz:
+    get:
+      operationId: health
+      responses:
+        '200': {description: Liveness, content: {text/plain: {schema: {type: string}}}}
+  /readyz:
+    get:
+      operationId: readiness
+      responses:
+        '200': {description: At least one translation loaded, content: {text/plain: {schema: {type: string}}}}
+        '503': {$ref: '#/components/responses/Error'}
+components:
+  parameters:
+    version: {name: version, in: path, required: true, schema: {type: string}}
+    book: {name: book, in: path, required: true, schema: {type: string}}
+    chapter: {name: chapter, in: path, required: true, schema: {type: integer, minimum: 1}}
+    also: {name: also, in: query, schema: {type: string}, description: Up to three comma-separated translation IDs}
+  responses:
+    Error:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {type: string}
+  schemas:
+    Translation:
+      type: object
+      required: [id, name, language]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        language: {type: string}
+        edition: {type: string}
+        source_url: {type: string, format: uri}
+        license: {type: string}
+        review_status: {type: string}
+        review_counts: {type: object, additionalProperties: {type: integer}}
+        generated_at: {type: string}
+        source_commit: {type: string}
+        origin: {type: string, enum: [local, proxy]}
+        capabilities: {type: array, items: {type: string}}
+    Book:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        abbr: {type: string}
+        testament: {type: string, enum: [OT, NT]}
+        chapters: {type: integer}
+    BookCoverage:
+      type: object
+      properties:
+        book: {type: string}
+        chapters: {type: array, items: {type: integer}}
+        verses: {type: integer}
+    Coverage:
+      type: object
+      properties:
+        version: {type: string}
+        known: {type: boolean}
+        origin: {type: string, enum: [local, proxy]}
+        books: {type: array, items: {$ref: '#/components/schemas/BookCoverage'}}
+        chapter_count: {type: integer}
+        verse_count: {type: integer}
+    Verse:
+      type: object
+      properties:
+        verse: {type: integer}
+        content: {type: string}
+        type: {type: string, enum: [content, title, note]}
+        order: {type: integer}
+    Ref:
+      type: object
+      properties:
+        book: {type: string}
+        chapter: {type: integer}
+        verse: {type: integer}
+    Chapter:
+      type: object
+      properties:
+        version: {type: string}
+        book: {type: string}
+        chapter: {type: integer}
+        verses: {type: array, items: {$ref: '#/components/schemas/Verse'}}
+        prev: {$ref: '#/components/schemas/Ref'}
+        next: {$ref: '#/components/schemas/Ref'}
+        also: {type: object, additionalProperties: {$ref: '#/components/schemas/Chapter'}}
+    VerseHit:
+      type: object
+      properties:
+        version: {type: string}
+        book: {type: string}
+        chapter: {type: integer}
+        verse: {$ref: '#/components/schemas/Verse'}
+        snippet: {type: string}
+        score: {type: integer}
+    SearchResponse:
+      type: object
+      properties:
+        hits: {type: array, items: {$ref: '#/components/schemas/VerseHit'}}
+        total: {type: integer}
+        offset: {type: integer}
+    PlanInfo:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        days: {type: integer}
+        scope: {type: string}
+        chapters: {type: integer}
+    Reading:
+      type: object
+      properties:
+        book: {type: string}
+        chapter: {type: integer}
+    PlanDay:
+      type: object
+      properties:
+        plan: {type: string}
+        day: {type: integer}
+        days: {type: integer}
+        readings: {type: array, items: {$ref: '#/components/schemas/Reading'}}

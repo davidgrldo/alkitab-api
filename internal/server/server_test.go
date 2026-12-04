@@ -82,6 +82,10 @@ func TestTranslations(t *testing.T) {
 	if _, ok := m["translations"]; !ok {
 		t.Errorf("missing translations key: %v", m)
 	}
+	translations := m["translations"].([]any)
+	if translations[0].(map[string]any)["license"] != "Public Domain" {
+		t.Fatalf("missing provenance metadata: %v", translations[0])
+	}
 }
 
 func TestBooks(t *testing.T) {
@@ -91,6 +95,48 @@ func TestBooks(t *testing.T) {
 	if len(books) != 2 {
 		t.Errorf("want 2 sample books, got %v", books)
 	}
+}
+
+func TestCoverageAndPlans(t *testing.T) {
+	h := newServer(t).Handler()
+	coverage := getJSON(t, h, "/v1/kjv/coverage", 200)
+	if coverage["known"] != true || coverage["chapter_count"] != float64(2) {
+		t.Fatalf("coverage: %v", coverage)
+	}
+	plans := getJSON(t, h, "/v1/plans", 200)
+	if len(plans["plans"].([]any)) != 3 {
+		t.Fatalf("plans: %v", plans)
+	}
+	day := getJSON(t, h, "/v1/plans/bible-365/days/1", 200)
+	if len(day["readings"].([]any)) == 0 {
+		t.Fatalf("empty day: %v", day)
+	}
+	getJSON(t, h, "/v1/plans/bible-365/days/366", 400)
+}
+
+func TestProxyCoverageIsUnknown(t *testing.T) {
+	l, err := local.New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(bible.New(bible.NewChain(l, proxyOnly{}))).Handler()
+	c := getJSON(t, h, "/v1/tb/coverage", 200)
+	if c["known"] != false || c["origin"] != "proxy" {
+		t.Fatalf("proxy coverage: %v", c)
+	}
+}
+
+func TestAdvancedSearchEndpoint(t *testing.T) {
+	h := newServer(t).Handler()
+	m := getJSON(t, h, "/v1/search?version=kjv&q=truth&mode=any", 200)
+	if m["total"].(float64) < 1 {
+		t.Fatalf("no hits: %v", m)
+	}
+	hits := m["hits"].([]any)
+	if hits[0].(map[string]any)["score"].(float64) < 1 {
+		t.Fatalf("missing score: %v", hits[0])
+	}
+	getJSON(t, h, "/v1/search?version=kjv&q=truth&mode=invalid", 400)
 }
 
 func TestChapterByName(t *testing.T) {

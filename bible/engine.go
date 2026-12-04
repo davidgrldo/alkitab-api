@@ -201,6 +201,17 @@ func (e *Engine) SearchFiltered(version, query string, f SearchFilter) ([]VerseH
 	return ix.lookup(query, f), nil
 }
 
+// SearchAdvanced ranks terms for mode=all or mode=any. mode=phrase retains
+// contiguous phrase matching. Normalize maps common old Malay spellings to
+// modern Indonesian spelling on both the query and corpus text.
+func (e *Engine) SearchAdvanced(version, query string, f SearchFilter, mode string, normalize bool) ([]VerseHit, error) {
+	ix, err := e.ensureIndex(version)
+	if err != nil {
+		return nil, err
+	}
+	return ix.lookupAdvanced(query, f, mode, normalize), nil
+}
+
 func (e *Engine) DailyVerse(version string, t time.Time) (*VerseHit, error) {
 	return e.DailyVerseFiltered(version, t, SampleFilter{})
 }

@@ -1,5 +1,7 @@
 package bible
 
+import "errors"
+
 // Catalog returns translations annotated with origin (local|proxy) and
 // capabilities (chapter, and corpus when AllVerses succeeds for that id).
 func (e *Engine) Catalog() []Translation {
@@ -37,6 +39,24 @@ func sourceMembers(src Source) []Source {
 		return c.sources
 	}
 	return []Source{src}
+}
+
+// Coverage reports loaded chapters for corpus adapters. Proxy adapters can
+// advertise books, but cannot prove which chapters exist until they fetch them.
+func (e *Engine) Coverage(version string) (Coverage, error) {
+	for _, member := range sourceMembers(e.src) {
+		if _, err := member.Books(version); err != nil {
+			if errors.Is(err, ErrUnsupportedVersion) || errors.Is(err, ErrNotFound) {
+				continue
+			}
+			return Coverage{}, err
+		}
+		if source, ok := member.(CoverageSource); ok {
+			return source.Coverage(version)
+		}
+		return Coverage{Version: version, Origin: "proxy", Known: false}, nil
+	}
+	return Coverage{}, ErrUnsupportedVersion
 }
 
 // DefaultCorpusVersion returns the sole translation id that supports corpus

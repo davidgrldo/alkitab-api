@@ -5,6 +5,9 @@ docs/
 # go binaries
 /alkitab-api
 /data/
+sdk/typescript/node_modules/
+sdk/typescript/dist/
+__pycache__/
 *.exe
 *.test
 *.out
