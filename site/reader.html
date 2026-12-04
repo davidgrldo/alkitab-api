@@ -24,14 +24,14 @@
     <section class="intro">
       <p class="eyebrow">Contoh aplikasi · berjalan di GitHub Pages</p>
       <h1>Jelajahi teks, <em>bukan hanya endpoint.</em></h1>
-      <p class="lead">Mulai dari sampel domain publik yang tersedia di halaman ini. Hubungkan server alkitab-api untuk membaca terjemahan lengkap, mencari, dan mengikuti rencana baca.</p>
+      <p class="lead">Baca dan cari seluruh teks Open Word Bible Bahasa Indonesia dalam tiga gaya. Data CC0 tersedia langsung di GitHub Pages dan dapat dibuka kembali saat offline setelah dimuat.</p>
     </section>
 
     <section class="connection panel" aria-labelledby="connectionTitle">
       <div>
         <p class="eyebrow">Sumber data</p>
-        <h2 id="connectionTitle">Hubungkan API</h2>
-        <p class="muted">Jalankan server lokal atau masukkan URL server HTTPS Anda. Alamat disimpan hanya di browser ini.</p>
+        <h2 id="connectionTitle">Data dan API</h2>
+        <p class="muted">Data lengkap tersedia di Pages. Jika Anda menjalankan server alkitab-api sendiri, hubungkan alamatnya untuk memakai rencana baca. Alamat disimpan hanya di browser ini.</p>
       </div>
       <form id="connectionForm" class="connection-form">
         <label for="apiUrl">Alamat dasar API</label>
@@ -39,9 +39,9 @@
           <input id="apiUrl" type="url" inputmode="url" placeholder="http://localhost:3000" autocomplete="url">
           <button type="submit" class="button primary">Hubungkan</button>
         </div>
-        <button type="button" id="sampleButton" class="text-button">Gunakan sampel bawaan</button>
+        <button type="button" id="sampleButton" class="text-button">Gunakan data Pages</button>
       </form>
-      <p id="connectionStatus" class="connection-status" role="status" aria-live="polite">Memuat sampel…</p>
+      <p id="connectionStatus" class="connection-status" role="status" aria-live="polite">Memuat daftar terjemahan…</p>
     </section>
 
     <div class="workspace">
@@ -52,6 +52,11 @@
             <h2 id="readingTitle">Pilih kitab dan pasal</h2>
           </div>
           <span id="sourceBadge" class="badge">Sampel</span>
+        </div>
+        <div class="reader-tools" aria-label="Pengaturan pembaca">
+          <button type="button" id="fontSmaller" class="button secondary" aria-label="Perkecil huruf ayat">A−</button>
+          <button type="button" id="fontLarger" class="button secondary" aria-label="Perbesar huruf ayat">A+</button>
+          <span class="muted">Ketuk nomor ayat untuk menyalin tautannya. ☆ menyimpan ayat di perangkat ini.</span>
         </div>
         <div class="selectors">
           <label>Terjemahan <select id="versionSelect"></select></label>
@@ -68,6 +73,12 @@
       </section>
 
       <aside class="sidebar">
+        <section class="panel tool" aria-labelledby="bookmarksTitle">
+          <p class="eyebrow">Tersimpan</p>
+          <h2 id="bookmarksTitle">Penanda ayat</h2>
+          <p class="muted">Disimpan hanya di browser ini.</p>
+          <div id="bookmarkResults" class="result-list"></div>
+        </section>
         <section class="panel tool" aria-labelledby="searchTitle">
           <p class="eyebrow">Temukan</p>
           <h2 id="searchTitle">Cari ayat</h2>

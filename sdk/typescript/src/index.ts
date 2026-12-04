@@ -109,4 +109,10 @@ export class AlkitabClient {
   planDate(id: string, date: string, start: string): Promise<PlanDay> {
     return this.get(`v1/plans/${encodeURIComponent(id)}/dates/${encodeURIComponent(date)}`, { start });
   }
+  async metrics(): Promise<string> {
+    const url = new URL("metrics", this.baseUrl.endsWith("/") ? this.baseUrl : `${this.baseUrl}/`);
+    const response = await this.fetcher(url);
+    if (!response.ok) throw new ApiError(response.status, response.statusText);
+    return response.text();
+  }
 }

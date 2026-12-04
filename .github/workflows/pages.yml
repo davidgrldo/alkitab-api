@@ -3,7 +3,9 @@ name: pages
 on:
   push:
     branches: [master]
-    paths: ["site/**"]
+    paths: ["site/**", "scripts/install_owb_id.py", "scripts/build_pages_data.py", ".github/workflows/pages.yml"]
+  schedule:
+    - cron: '19 3 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -23,8 +25,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Download and validate all Indonesian editions
+        run: |
+          mkdir -p "$RUNNER_TEMP/owb" "$RUNNER_TEMP/pages"
+          cp -a site/. "$RUNNER_TEMP/pages/"
+          for edition in l b r; do
+            python3 scripts/install_owb_id.py --edition "$edition" --output "$RUNNER_TEMP/owb/owb-id-$edition.json"
+          done
+          ALKITAB_OWB_CHECK_DIR="$RUNNER_TEMP/owb" go test ./local -run TestInstalledOWB -v
+      - name: Build reader data and report changes
+        run: |
+          curl -fsSL --max-time 15 https://davidgrldo.github.io/alkitab-api/reader-data/catalog.json -o "$RUNNER_TEMP/previous-catalog.json" || rm -f "$RUNNER_TEMP/previous-catalog.json"
+          python3 scripts/build_pages_data.py --input "$RUNNER_TEMP/owb" --output "$RUNNER_TEMP/pages/reader-data" --previous "$RUNNER_TEMP/previous-catalog.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: ${{ runner.temp }}/pages
       - id: deployment
         uses: actions/deploy-pages@v4

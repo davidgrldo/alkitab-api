@@ -7,18 +7,26 @@ from pathlib import Path
 from scripts.install_owb_id import BOOK_IDS, convert, load_archive
 
 
-def sample_export():
+def sample_export(edition="l"):
     books = []
     for code in BOOK_IDS:
         books.append({"code": code, "name": code, "chapters": [{
             "chapter": 1, "verses": [{"verse": 1, "to": 2, "text": "Contoh ayat."}]
         }]})
-    return {"manifest": {"edition": "owb-id-l", "language": "id", "format": "json",
+    return {"manifest": {"edition": f"owb-id-{edition}", "language": "id", "format": "json",
                          "numbering": "english", "licence": "CC0 1.0 Universal",
                          "missing": {"count": 0}}, "books": books}
 
 
 class InstallerTests(unittest.TestCase):
+    def test_all_indonesian_editions(self):
+        for edition, name in (("l", "Harfiah"), ("b", "Seimbang"), ("r", "Mudah Dibaca")):
+            with self.subTest(edition=edition):
+                result = convert(sample_export(edition), edition)
+                self.assertEqual(result["translation"]["id"], f"owb-id-{edition}")
+                self.assertIn(name, result["translation"]["name"])
+        with self.assertRaises(ValueError):
+            convert(sample_export("l"), "b")
     def test_conversion_preserves_rights_and_bridges(self):
         result = convert(sample_export())
         self.assertEqual(result["translation"]["license"], "CC0-1.0")

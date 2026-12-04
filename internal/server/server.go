@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/davidgrldo/alkitab-api/bible"
@@ -23,6 +24,9 @@ const maxAlsoVersions = 3
 type Server struct {
 	eng           *bible.Engine
 	allowedOrigin string
+	limiter       *rateLimiter
+	requests      atomic.Uint64
+	rateLimited   atomic.Uint64
 }
 
 func New(e *bible.Engine) *Server { return NewWithCORS(e, "*") }
@@ -31,6 +35,13 @@ func New(e *bible.Engine) *Server { return NewWithCORS(e, "*") }
 // An empty value disables cross-origin access; * preserves the public default.
 func NewWithCORS(e *bible.Engine, origin string) *Server {
 	return &Server{eng: e, allowedOrigin: origin}
+}
+
+// SetRateLimit sets a process-wide request limit. Zero disables the limit.
+func (s *Server) SetRateLimit(rps int) {
+	if rps > 0 {
+		s.limiter = newRateLimiter(rps)
+	}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -52,6 +63,14 @@ func (s *Server) Handler() http.Handler {
 		w.Write([]byte("ok"))
 	})
 	mux.HandleFunc("GET /readyz", s.readyz)
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write([]byte("# TYPE alkitab_http_requests_total counter\n" +
+			"alkitab_http_requests_total " + strconv.FormatUint(s.requests.Load(), 10) + "\n" +
+			"# TYPE alkitab_http_rate_limited_total counter\n" +
+			"alkitab_http_rate_limited_total " + strconv.FormatUint(s.rateLimited.Load(), 10) + "\n"))
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if len(r.URL.RawQuery) > maxQueryBytes {
 			writeError(w, http.StatusBadRequest, "query string too long")
@@ -73,6 +92,16 @@ func (s *Server) Handler() http.Handler {
 			}
 			w.WriteHeader(http.StatusNoContent)
 			return
+		}
+		if r.URL.Path != "/metrics" && r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
+			s.requests.Add(1)
+			if s.limiter != nil && !s.limiter.allowAt(time.Now()) {
+				s.rateLimited.Add(1)
+				w.Header().Set("Retry-After", "1")
+				w.Header().Set("Cache-Control", "no-store")
+				writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
+				return
+			}
 		}
 		switch {
 		case r.URL.Path == "/healthz", r.URL.Path == "/readyz", strings.HasPrefix(r.URL.Path, "/v1/random"):

@@ -171,6 +171,11 @@ paths:
       responses:
         '200': {description: At least one translation loaded, content: {text/plain: {schema: {type: string}}}}
         '503': {$ref: '#/components/responses/Error'}
+  /metrics:
+    get:
+      operationId: metrics
+      responses:
+        '200': {description: Prometheus text counters for requests and rate-limited responses, content: {text/plain: {schema: {type: string}}}}
 components:
   parameters:
     version: {name: version, in: path, required: true, schema: {type: string}}

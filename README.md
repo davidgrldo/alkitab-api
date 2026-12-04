@@ -131,6 +131,7 @@ exactly when the active source can support them.
 | GET | `/v1/plans` | Stateless reading plans: full Bible in 90/365 days or New Testament in 30 days |
 | GET | `/v1/plans/{id}/days/{day}` | Book/chapter assignments for one plan day; text is fetched through chapter endpoints |
 | GET | `/v1/plans/{id}/dates/{date}?start=YYYY-MM-DD` | Reading assignment for a calendar date, counted from the plan start date |
+| GET | `/metrics` | Plain-text request and rate-limit counters for monitoring |
 
 The default search behavior remains the original substring match. Set
 `mode=phrase` for a contiguous phrase, `mode=all` for every query term, or
@@ -206,20 +207,21 @@ Klinkert (1863/1879) and Melayu Baba (1913).
 
 ### Indonesian CC0 translation
 
-[Open Word Bible's Indonesian literal edition](https://openwordbible.org/id/download/)
-is a complete 66-book translation dedicated to CC0. Its publisher states that
+[Open Word Bible's three Indonesian editions](https://openwordbible.org/id/download/)
+are complete 66-book translations dedicated to CC0: Harfiah (`l`), Seimbang
+(`b`), and Mudah Dibaca (`r`). Their publisher states that
 sentences remain AI-assisted drafts until reviewed. The installer preserves
 this review warning and licence in `/v1/translations` metadata. To install the
 current export as BYOD data (Python 3 required):
 
 ```bash
-python3 scripts/install_owb_id.py
+for edition in l b r; do python3 scripts/install_owb_id.py --edition "$edition"; done
 ALKITAB_DATA_DIR=./data go run ./cmd/alkitab-api
 curl localhost:3000/v1/owb-id-l/john/3/16
 ```
 
-The installer checks the upstream export's edition, licence, numbering, and
-completeness before writing `data/owb-id-l.json`. Use `--archive path/to/zip`
+The installer checks each upstream export's edition, licence, numbering, and
+completeness before writing `data/owb-id-<edition>.json`. Use `--archive path/to/zip`
 to convert a previously downloaded export and `--output` to choose a target.
 The text is downloaded at installation time; its wording and review state may
 change as the upstream project updates its export.
@@ -247,6 +249,7 @@ are checked. Invalid files stop startup with a file-specific error.
 | `ALKITAB_SCRAPE` | `0` | `1` enables the `scrape` adapter |
 | `ALKITAB_BASE_URL` | `https://alkitab.mobi` | Scrape base URL |
 | `ALKITAB_CORS_ORIGIN` | `*` | Browser origin allowed to read the API; set to one exact origin, or set to an empty string to disable CORS |
+| `ALKITAB_RATE_LIMIT_RPS` | `0` | Optional process-wide requests/second limit; burst is twice this value. Health and metrics are exempt. |
 
 ## Copyright
 
@@ -261,6 +264,14 @@ supplying your own data file, for which you are responsible.
 The microsite is live at
 **[davidgrldo.github.io/alkitab-api](https://davidgrldo.github.io/alkitab-api/)**.
 Its [reader](https://davidgrldo.github.io/alkitab-api/reader.html) runs on
-GitHub Pages with a small public-domain sample. Enter the URL of a running
-API server to read installed translations, search, and use reading plans.
-GitHub Pages serves static files; the Go API must run separately.
+GitHub Pages with all three Open Word Bible Indonesian editions. It supports
+client-side search, direct verse links, local bookmarks, font sizing, and
+offline reading after an edition is opened. A small KJV sample remains the
+fallback while the full data is unavailable. Enter the URL of a running API
+server to use its reading plans and any separately installed translations.
+GitHub Pages serves static data; it cannot run the Go API. The Pages workflow
+validates and refreshes the CC0 data weekly, then records the source commit,
+review counts, and change summary in its Actions run. The same metadata is
+visible in the reader. For public Go deployments, use `ALKITAB_RATE_LIMIT_RPS`
+and monitor `/metrics`; the concurrent request test and `go test ./internal/server -run '^$' -bench BenchmarkSearch -benchmem`
+provide a load baseline.

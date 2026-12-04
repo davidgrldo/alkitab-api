@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the CC0 Open Word Bible Indonesian literal edition as BYOD JSON."""
+"""Install one CC0 Open Word Bible Indonesian edition as BYOD JSON."""
 
 import argparse
 import json
@@ -7,7 +7,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-ARCHIVE_URL = "https://github.com/jdegreef/open-word-bible/releases/download/downloads/owb-id-l-json.zip"
+ARCHIVE_URL = "https://github.com/jdegreef/open-word-bible/releases/download/downloads/owb-id-{edition}-json.zip"
+EDITION_NAMES = {"l": "Harfiah", "b": "Seimbang", "r": "Mudah Dibaca"}
 BOOK_IDS = dict(zip(
     "GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV".split(),
     "gen exod lev num deut josh judg ruth 1sam 2sam 1kgs 2kgs 1chr 2chr ezra neh esth job ps prov eccl song isa jer lam ezek dan hos joel amos obad jonah mic nah hab zeph hag zech mal matt mark luke john acts rom 1cor 2cor gal eph phil col 1thess 2thess 1tim 2tim titus phlm heb jas 1pet 2pet 1john 2john 3john jude rev".split(),
@@ -24,9 +25,11 @@ def load_archive(path):
     raise ValueError("archive has no Open Word Bible JSON export")
 
 
-def convert(data):
+def convert(data, edition="l"):
+    if edition not in EDITION_NAMES:
+        raise ValueError(f"unknown edition {edition}")
     manifest = data["manifest"]
-    if (manifest.get("edition") != "owb-id-l" or manifest.get("language") != "id"
+    if (manifest.get("edition") != f"owb-id-{edition}" or manifest.get("language") != "id"
             or manifest.get("format") != "json" or manifest.get("numbering") != "english"
             or not manifest.get("licence", "").startswith("CC0")):
         raise ValueError("unexpected edition, numbering, format, or licence")
@@ -96,7 +99,7 @@ def convert(data):
     for chapter in chapter_by_key.values():
         chapter["verses"].sort(key=lambda v: (v["verse"], 0 if v["type"] == "title" else 1))
     return {"translation": {
-        "id": "owb-id-l", "name": "Open Word Bible — Bahasa Indonesia Harfiah",
+        "id": f"owb-id-{edition}", "name": f"Open Word Bible — Bahasa Indonesia {EDITION_NAMES[edition]}",
         "language": "id", "edition": manifest["edition"],
         "source_url": "https://openwordbible.org/id/download/",
         "license": "CC0-1.0", "review_status": "AI-assisted draft until reviewed",
@@ -108,20 +111,22 @@ def convert(data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--edition", choices=EDITION_NAMES, default="l", help="l=Harfiah, b=Seimbang, r=Mudah Dibaca")
     parser.add_argument("--archive", type=Path, help="use a previously downloaded upstream ZIP")
-    parser.add_argument("--output", type=Path, default=Path("data/owb-id-l.json"))
+    parser.add_argument("--output", type=Path, help="output path (default: data/owb-id-<edition>.json)")
     args = parser.parse_args()
+    output = args.output or Path(f"data/owb-id-{args.edition}.json")
     archive = args.archive
     if archive is None:
-        archive = args.output.with_suffix(".zip")
+        archive = output.with_suffix(".zip")
         archive.parent.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(ARCHIVE_URL, archive)
-    result = convert(load_archive(archive))
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    temp = args.output.with_suffix(".json.tmp")
+        urllib.request.urlretrieve(ARCHIVE_URL.format(edition=args.edition), archive)
+    result = convert(load_archive(archive), args.edition)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temp = output.with_suffix(".json.tmp")
     temp.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    temp.replace(args.output)
-    print(f"Installed {len(result['books'])} books to {args.output}")
+    temp.replace(output)
+    print(f"Installed {len(result['books'])} books to {output}")
 
 
 if __name__ == "__main__":
