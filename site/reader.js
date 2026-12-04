@@ -1,3 +1,6 @@
+import { READING_PLANS, planDateForBooks } from './reader-plans.mjs';
+import { normalizeBookmarks, exportBookmarks, importBookmarks } from './reader-bookmarks.mjs';
+
 (() => {
   const $ = (id) => document.getElementById(id);
   const ui = {
@@ -11,8 +14,42 @@
     planForm: $('planForm'), plan: $('planSelect'), planStart: $('planStart'), planDate: $('planDate'),
     planSummary: $('planSummary'), planResults: $('planResults'),
     bookmarkResults: $('bookmarkResults'), fontSmaller: $('fontSmaller'), fontLarger: $('fontLarger'),
+    exportBookmarks: $('exportBookmarks'), importBookmarks: $('importBookmarks'),
+    comparisonPanel: $('comparisonPanel'), compareSelect: $('compareSelect'), compareStatus: $('compareStatus'),
+    compareLeft: $('compareLeft'), compareRight: $('compareRight'),
+    compareLeftTitle: $('compareLeftTitle'), compareRightTitle: $('compareRightTitle'),
   };
   const state = { api: null, translations: [], books: [], coverage: null, current: null, mode: 'sample', bookmarks: [] };
+  let worker = null;
+  let nextSearchId = 0;
+  const pendingSearches = new Map();
+  let compareRequest = 0;
+  let searchRequest = 0;
+
+  function searchInWorker(version, file, query, mode) {
+    if (!('Worker' in window)) return Promise.reject(new Error('Web Worker tidak tersedia.'));
+    if (!worker) {
+      worker = new Worker('reader-search-worker.js', { type: 'module' });
+      worker.onmessage = ({ data }) => {
+        const pending = pendingSearches.get(data.id);
+        if (!pending) return;
+        pendingSearches.delete(data.id);
+        clearTimeout(pending.timer);
+        if (data.error) pending.reject(new Error(data.error));
+        else pending.resolve(data.result);
+      };
+      worker.onerror = () => {
+        for (const pending of pendingSearches.values()) { clearTimeout(pending.timer); pending.reject(new Error('Pencarian latar gagal.')); }
+        pendingSearches.clear(); worker.terminate(); worker = null;
+      };
+    }
+    const id = ++nextSearchId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pendingSearches.delete(id); reject(new Error('Pencarian terlalu lama.')); }, 20000);
+      pendingSearches.set(id, { resolve, reject, timer });
+      worker.postMessage({ id, version, file, query, mode });
+    });
+  }
 
   function option(value, label) {
     const item = document.createElement('option');
@@ -26,7 +63,7 @@
   function title(bookId) { return state.books.find((book) => book.id === bookId)?.name || bookId; }
   async function cacheForOffline(path, response) {
     if (!('caches' in window)) return;
-    try { await (await caches.open('alkitab-reader-v1')).put(path, response.clone()); }
+    try { await (await caches.open('alkitab-reader-v2')).put(path, response.clone()); }
     catch { /* Storage quota or private browsing can disable caching. */ }
   }
 
@@ -110,8 +147,12 @@
       coverage: async (version) => (await local(version)).coverage(),
       books: async (version) => (await local(version)).books(),
       chapter: async (version, book, number) => (await local(version)).chapter(version, book, number),
-      search: async (version, q, mode) => (await local(version)).search(version, q, mode),
-      plans: async () => ({ plans: [] }),
+      search: async (version, q, mode) => {
+        try { return await searchInWorker(version, allowed.get(version), q, mode); }
+        catch { return (await local(version)).search(version, q, mode); }
+      },
+      plans: async () => ({ plans: READING_PLANS }),
+      planDate: async (id, date, start) => planDateForBooks(state.books, id, date, start),
     };
   }
 
@@ -234,6 +275,49 @@
     if (!chapter.verses?.length) ui.verses.textContent = 'Pasal ini kosong.';
   }
 
+  function configureComparison() {
+    const choices = state.translations.filter((item) => item.id.startsWith('owb-id-') && item.id !== ui.version.value);
+    const preferred = ui.compareSelect.value;
+    clear(ui.compareSelect);
+    for (const item of choices) ui.compareSelect.append(option(item.id, item.name));
+    ui.compareSelect.value = choices.some((item) => item.id === preferred) ? preferred : choices[0]?.id || '';
+    ui.comparisonPanel.hidden = choices.length === 0;
+    if (choices.length === 0) { clear(ui.compareLeft); clear(ui.compareRight); ui.compareStatus.textContent = ''; }
+  }
+
+  function fillComparison(node, verses) {
+    clear(node);
+    for (const verse of verses || []) {
+      const row = document.createElement('div');
+      row.className = `compare-verse ${verse.type || 'content'}`;
+      if (verse.type !== 'title') {
+        const number = document.createElement('span');
+        number.className = 'number';
+        number.textContent = verse.to ? `${verse.verse}–${verse.to}` : String(verse.verse);
+        row.append(number);
+      }
+      const content = document.createElement('span');
+      content.textContent = verse.content;
+      row.append(content); node.append(row);
+    }
+  }
+
+  async function renderComparison() {
+    const request = ++compareRequest;
+    if (ui.comparisonPanel.hidden || !state.current || !ui.compareSelect.value) return;
+    ui.compareStatus.textContent = 'Memuat perbandingan…';
+    try {
+      const current = state.current;
+      const other = await state.api.chapter(ui.compareSelect.value, current.book, current.chapter);
+      if (request !== compareRequest || state.current !== current) return;
+      ui.compareLeftTitle.textContent = state.translations.find((item) => item.id === ui.version.value)?.name || ui.version.value;
+      ui.compareRightTitle.textContent = state.translations.find((item) => item.id === ui.compareSelect.value)?.name || ui.compareSelect.value;
+      fillComparison(ui.compareLeft, current.verses);
+      fillComparison(ui.compareRight, other.verses);
+      ui.compareStatus.textContent = `${title(current.book)} ${current.chapter} dalam dua edisi.`;
+    } catch (error) { if (request === compareRequest) showError(ui.compareStatus, error); }
+  }
+
   async function openChapter(book = ui.book.value, number = Number(ui.chapter.value), verse = 0) {
     try {
       const chapter = await state.api.chapter(ui.version.value, book, number);
@@ -241,6 +325,7 @@
       ui.book.value = book;
       fillChapters(number);
       renderVerses(chapter);
+      renderComparison();
       const url = new URL(location.href);
       url.searchParams.set('version', ui.version.value);
       url.searchParams.set('book', book);
@@ -276,6 +361,7 @@
       ui.book.value = state.books.some((item) => item.id === preferredBook) ? preferredBook : state.books[0]?.id || '';
       fillChapters(preferredChapter || 1);
       renderTranslation();
+      configureComparison();
       if (ui.book.value) await openChapter(ui.book.value, Number(ui.chapter.value));
       else ui.verses.textContent = 'Belum ada kitab pada terjemahan ini.';
     } catch (error) { showError(ui.verses, error); throw error; }
@@ -298,9 +384,9 @@
     clear(ui.plan);
     const { plans } = await api.plans();
     for (const plan of plans) ui.plan.append(option(plan.id, plan.name));
-    const available = mode === 'remote' && plans.length > 0;
+    const available = plans.length > 0;
     for (const element of ui.planForm.elements) element.disabled = !available;
-    ui.planSummary.textContent = available ? '' : 'Hubungkan API untuk memakai rencana baca.';
+    ui.planSummary.textContent = available ? '' : 'Rencana baca memerlukan terjemahan lengkap.';
     clear(ui.planResults);
     clear(ui.searchResults);
     ui.searchSummary.textContent = '';
@@ -341,6 +427,30 @@
   ui.version.addEventListener('change', () => selectVersion().catch(() => {}));
   ui.book.addEventListener('change', () => { fillChapters(); openChapter(); });
   ui.chapter.addEventListener('change', () => openChapter());
+  ui.compareSelect.addEventListener('change', () => renderComparison());
+  ui.exportBookmarks.addEventListener('click', () => {
+    if (!state.bookmarks.length) { status('Belum ada penanda ayat untuk diekspor.'); return; }
+    const blob = new Blob([exportBookmarks(state.bookmarks)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = 'alkitab-api-bookmarks.json';
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    status(`${state.bookmarks.length} penanda ayat diekspor.`);
+  });
+  ui.importBookmarks.addEventListener('change', async () => {
+    const file = ui.importBookmarks.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 131072) throw new Error('Berkas penanda ayat terlalu besar.');
+      const imported = importBookmarks(await file.text());
+      state.bookmarks = normalizeBookmarks([...imported, ...state.bookmarks]);
+      saveBookmarks(); renderBookmarks();
+      if (state.current) renderVerses(state.current);
+      status(`${imported.length} penanda ayat diimpor; ${state.bookmarks.length} tersimpan.`);
+    } catch (error) { status(`Impor gagal: ${error.message}`); }
+    ui.importBookmarks.value = '';
+  });
   ui.prev.addEventListener('click', () => state.current?.prev && openChapter(state.current.prev.book, state.current.prev.chapter));
   ui.next.addEventListener('click', () => state.current?.next && openChapter(state.current.next.book, state.current.next.chapter));
   let fontSize = 17;
@@ -357,10 +467,12 @@
 
   ui.searchForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const request = ++searchRequest;
     clear(ui.searchResults);
     ui.searchSummary.textContent = 'Mencari…';
     try {
       const result = await state.api.search(ui.version.value, ui.searchQuery.value.trim(), ui.searchMode.value);
+      if (request !== searchRequest) return;
       ui.searchSummary.textContent = `${result.total} hasil${result.total > result.hits.length ? ` · ${result.hits.length} ditampilkan` : ''}`;
       for (const hit of result.hits) {
         const button = document.createElement('button');
@@ -372,7 +484,7 @@
         button.addEventListener('click', () => openChapter(hit.book, hit.chapter, hit.verse.verse));
         ui.searchResults.append(button);
       }
-    } catch (error) { showError(ui.searchSummary, error); }
+    } catch (error) { if (request === searchRequest) showError(ui.searchSummary, error); }
   });
 
   ui.planForm.addEventListener('submit', async (event) => {
@@ -393,12 +505,13 @@
     } catch (error) { showError(ui.planSummary, error); }
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   ui.planDate.value = today;
-  ui.planStart.value = `${today.slice(0, 4)}-01-01`;
+  ui.planStart.value = today;
   try {
     const saved = JSON.parse(localStorage.getItem('alkitab-api-bookmarks') || '[]');
-    if (Array.isArray(saved)) state.bookmarks = saved.filter((item) => item && typeof item.version === 'string' && typeof item.book === 'string' && Number.isInteger(item.chapter) && Number.isInteger(item.verse)).slice(0, 100);
+    state.bookmarks = normalizeBookmarks(saved);
   } catch { /* Invalid storage is ignored. */ }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('reader-sw.js').catch(() => {});
   usePages().catch(() => useSample()).then(async () => {

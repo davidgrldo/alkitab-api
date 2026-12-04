@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   attach-kjv:
+    if: startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - name: Copy public-domain KJV asset from v0.2.0
