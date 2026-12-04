@@ -59,6 +59,17 @@ curl localhost:3000/v1/kjv/3john/1/4
 Works out of the box: a small **public-domain KJV sample** (3 John, Philemon)
 is embedded. Full translations are yours to add — see [BYOD](#bring-your-own-data-byod).
 
+For a full KJV in one step (requires Docker Compose and curl):
+
+```bash
+./scripts/run-full-kjv.sh
+# then curl http://localhost:3000/v1/kjv/john/3/16
+```
+
+The script downloads the public-domain KJV release asset to the ignored
+`data/kjv.json` file and starts the server using [`compose.yaml`](compose.yaml).
+Run it again to reuse the downloaded file. Add `-d` to run in the background.
+
 Prefer a container?
 
 ```bash
@@ -117,6 +128,12 @@ exactly when the active source can support them.
 | GET | `/v1/daily?version=` | Deterministic per date & version. Optional `date=YYYY-MM-DD`, `tz=`, `book`, `testament`. Content verses only. |
 | GET | `/v1/random?version=` | Random verse (`book` / `testament` optional). `seed=` for a deterministic pick. Content verses only. |
 
+For example, search a loaded corpus with
+`/v1/search?version=kjv&q=truth&limit=2`, or compare a verse with
+`/v1/kjv/3john/1/4?also=tb` when the proxy is enabled. Search and comparison
+queries are limited to 200 bytes and three extra versions respectively. A
+proxy-only translation returns `501` for corpus operations such as search.
+
 `{book}` accepts an id (`gen`), an English name (`Genesis`), or an Indonesian
 name (`Kejadian`) — case-insensitive. Typed errors map to honest status codes:
 `404` unknown, `400` malformed, `501` unsupported capability, `502` scrape upstream failure. Internal
@@ -171,6 +188,11 @@ A runtime file with the same `id` overrides the embedded sample. Safe
 public-domain candidates: KJV, BBE, and 19th-century Indonesian works such as
 Klinkert (1863/1879) and Melayu Baba (1913).
 
+The loader validates every file at startup. Each listed book must have every
+declared chapter, with unique chapter numbers and unique content verse numbers;
+translation metadata, canonical book IDs, verse types, and nonempty verse text
+are checked. Invalid files stop startup with a file-specific error.
+
 ## Configuration
 
 | Var | Default | Purpose |
@@ -180,6 +202,7 @@ Klinkert (1863/1879) and Melayu Baba (1913).
 | `ALKITAB_DATA_DIR` | *(none)* | Extra translations directory |
 | `ALKITAB_SCRAPE` | `0` | `1` enables the `scrape` adapter |
 | `ALKITAB_BASE_URL` | `https://alkitab.mobi` | Scrape base URL |
+| `ALKITAB_CORS_ORIGIN` | `*` | Browser origin allowed to read the API; set to one exact origin, or set to an empty string to disable CORS |
 
 ## Copyright
 

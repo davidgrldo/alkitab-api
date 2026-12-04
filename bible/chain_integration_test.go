@@ -1,6 +1,7 @@
 package bible_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/davidgrldo/alkitab-api/bible"
@@ -16,7 +17,12 @@ func (fakeScrape) Translations() []bible.Translation {
 	return []bible.Translation{{ID: "tb", Name: "Terjemahan Baru", Language: "id"}}
 }
 
-func (fakeScrape) Books(string) ([]bible.Book, error) { return bible.CanonicalBooks(), nil }
+func (fakeScrape) Books(version string) ([]bible.Book, error) {
+	if version != "tb" {
+		return nil, bible.ErrUnsupportedVersion
+	}
+	return bible.CanonicalBooks(), nil
+}
 
 func (fakeScrape) Chapter(version, book string, chapter int) (*bible.Chapter, error) {
 	if version == "tb" && book == "3john" && chapter == 1 {
@@ -58,5 +64,19 @@ func TestChainFallsThroughLocalToScrape(t *testing.T) {
 	}
 	if !hasKJV || !hasTB {
 		t.Errorf("Translations() must merge kjv and tb, got %v", chain.Translations())
+	}
+}
+
+func TestChainReportsProxyCorpusUnsupported(t *testing.T) {
+	realLocal, err := local.New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chain := bible.NewChain(realLocal, fakeScrape{})
+	if _, err := chain.AllVerses("tb"); !errors.Is(err, bible.ErrUnsupportedFeature) {
+		t.Fatalf("proxy corpus: got %v, want unsupported feature", err)
+	}
+	if _, err := chain.AllVerses("missing"); !errors.Is(err, bible.ErrUnsupportedVersion) {
+		t.Fatalf("unknown version: got %v, want unsupported version", err)
 	}
 }

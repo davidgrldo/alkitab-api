@@ -4,6 +4,7 @@ docs/
 
 # go binaries
 /alkitab-api
+/data/
 *.exe
 *.test
 *.out

@@ -21,6 +21,48 @@ func newServer(t *testing.T) *Server {
 	return New(bible.New(l))
 }
 
+type proxyOnly struct{}
+
+func (proxyOnly) Translations() []bible.Translation {
+	return []bible.Translation{{ID: "tb", Name: "TB", Language: "id"}}
+}
+func (proxyOnly) Books(version string) ([]bible.Book, error) {
+	if version != "tb" {
+		return nil, bible.ErrUnsupportedVersion
+	}
+	return bible.CanonicalBooks(), nil
+}
+func (proxyOnly) Chapter(string, string, int) (*bible.Chapter, error) { return nil, bible.ErrNotFound }
+
+func TestProxySearchReturns501(t *testing.T) {
+	l, err := local.New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(bible.New(bible.NewChain(l, proxyOnly{}))).Handler()
+	getJSON(t, h, "/v1/search?version=tb&q=kasih", http.StatusNotImplemented)
+}
+
+func TestRequestLimitsAndCORS(t *testing.T) {
+	s := newServer(t)
+	h := NewWithCORS(s.eng, "https://example.org").Handler()
+	getJSON(t, h, "/v1/search?q="+strings.Repeat("a", 201), http.StatusBadRequest)
+	getJSON(t, h, "/v1/kjv/3john/1?also=a,b,c,d", http.StatusBadRequest)
+	r := httptest.NewRequest(http.MethodGet, "/v1", nil)
+	r.Header.Set("Origin", "https://example.org")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "https://example.org" {
+		t.Fatalf("CORS origin = %q", got)
+	}
+	r.Header.Set("Origin", "https://other.org")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("unexpected CORS origin %q", got)
+	}
+}
+
 func getJSON(t *testing.T, h http.Handler, path string, code int) map[string]any {
 	t.Helper()
 	rr := httptest.NewRecorder()
