@@ -1,8 +1,7 @@
 # TypeScript client
 
-Build with `npm install && npm run build`, then import `AlkitabClient` from
-`@davidgrldo/alkitab-api`. This package is repository source, not yet
-published to npm.
+Install with `npm install @davidgrldo/alkitab-api`, then import `AlkitabClient`.
+You can also build from source with `npm install && npm run build`.
 
 ```ts
 import { AlkitabClient } from "@davidgrldo/alkitab-api";

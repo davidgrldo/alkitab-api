@@ -155,11 +155,23 @@ func validateFile(fd *fileData) error {
 				if v.Type != "" && v.Type != "content" && v.Type != "title" && v.Type != "note" {
 					return fmt.Errorf("book %s chapter %d: invalid verse type %q", id, ch.Number, v.Type)
 				}
+				if v.To != 0 && (v.To < v.Number || v.To-v.Number > 20) {
+					return fmt.Errorf("book %s chapter %d: invalid verse bridge %d-%d", id, ch.Number, v.Number, v.To)
+				}
+				if v.AliasOf != nil && (v.AliasOf.Book == "" || v.AliasOf.Chapter < 1 || v.AliasOf.Verse < 1) {
+					return fmt.Errorf("book %s chapter %d: invalid alias at verse %d", id, ch.Number, v.Number)
+				}
 				if v.Type == "" || v.Type == "content" {
-					if seenVerses[v.Number] {
-						return fmt.Errorf("book %s chapter %d: duplicate content verse %d", id, ch.Number, v.Number)
+					last := v.Number
+					if v.To > last {
+						last = v.To
 					}
-					seenVerses[v.Number] = true
+					for n := v.Number; n <= last; n++ {
+						if seenVerses[n] {
+							return fmt.Errorf("book %s chapter %d: duplicate content verse %d", id, ch.Number, n)
+						}
+						seenVerses[n] = true
+					}
 				}
 			}
 		}
@@ -211,6 +223,9 @@ func (l *Local) AllVerses(version string) ([]bible.VerseHit, error) {
 				continue
 			}
 			for _, v := range c.Verses {
+				if v.AliasOf != nil {
+					continue
+				}
 				out = append(out, bible.VerseHit{
 					Translation: version, Book: b.ID, Chapter: ch, Verse: v,
 				})
@@ -237,8 +252,12 @@ func (l *Local) Coverage(version string) (bible.Coverage, error) {
 			out.ChapterCount++
 			for _, v := range c.Verses {
 				if v.Type == "" || v.Type == "content" {
-					entry.Verses++
-					out.VerseCount++
+					count := 1
+					if v.To > v.Number {
+						count = v.To - v.Number + 1
+					}
+					entry.Verses += count
+					out.VerseCount += count
 				}
 			}
 		}

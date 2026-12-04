@@ -359,6 +359,7 @@
     <a href="#lifecycle">Siklus</a>
     <a href="#endpoint">Endpoint</a>
     <a href="#demo">Demo</a>
+    <a href="reader.html">Pembaca</a>
   </div>
   <a class="gh" href="https://github.com/davidgrldo/alkitab-api" target="_blank" rel="noopener">GitHub ↗</a>
 </nav>
@@ -464,7 +465,7 @@
         <div class="arch-nodes">
           <div class="node">
             <div class="nh"><span class="nm">Handler</span><span class="badge">net/http</span></div>
-            <p>7 rute: translations, books, chapter, verse, search, daily, random.</p>
+            <p>Rute untuk terjemahan, kitab, pasal, ayat, pencarian, bacaan harian, dan cakupan data.</p>
             <div class="pills"><span>mapErr → 404/501/400/500</span><span>ResolveBookID</span><span>sort deterministik</span></div>
           </div>
         </div>
@@ -636,11 +637,12 @@
     <div class="sec-head">
       <div class="index">Demo</div>
       <h2>Ambil ayat, langsung.</h2>
-      <p>Coba ambil 3 Yohanes 1:4 dari server lokal, atau lihat contoh jika server belum berjalan.</p>
+      <p>Coba ambil 3 Yohanes 1:4 dari server lokal, atau buka pembaca interaktif yang juga memuat sampel domain publik.</p>
     </div>
     <div class="demo-wrap">
       <div class="demo-bar">
         <button class="btn primary" id="tryLive">Ambil dari localhost:3000 <span class="arrow">↗</span></button>
+        <a class="btn" href="reader.html">Buka pembaca <span class="arrow">↗</span></a>
         <span class="hint">butuh <code>go run ./cmd/alkitab-api</code> di port 3000</span>
       </div>
       <div class="term demo-out" id="demoOut">

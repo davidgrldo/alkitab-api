@@ -5,8 +5,12 @@ import "context"
 func lastContent(verses []Verse) int {
 	n := 0
 	for _, v := range verses {
-		if (v.Type == "" || v.Type == "content") && v.Number > n {
-			n = v.Number
+		last := v.Number
+		if v.To > last {
+			last = v.To
+		}
+		if (v.Type == "" || v.Type == "content") && last > n {
+			n = last
 		}
 	}
 	return n
@@ -31,8 +35,12 @@ func prevContentInChapter(verses []Verse, before int) int {
 		if v.Type != "" && v.Type != "content" {
 			continue
 		}
-		if v.Number < before && v.Number > n {
-			n = v.Number
+		last := v.Number
+		if v.To > last {
+			last = v.To
+		}
+		if last < before && last > n {
+			n = last
 		}
 	}
 	return n

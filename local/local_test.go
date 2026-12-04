@@ -133,3 +133,37 @@ func TestInstalledOWB(t *testing.T) {
 		t.Fatalf("incomplete OWB corpus: %+v", c)
 	}
 }
+
+func TestBridgedVersesAreAddressableWithoutDuplicateSearchHits(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"translation":{"id":"bridge","name":"Bridge","language":"en"},"books":[{"id":"phlm","chapters":1,"chapter_data":[{"number":1,"verses":[{"verse":1,"to":2,"type":"content","content":"shared text"},{"verse":3,"type":"content","content":"shared text","alias_of":{"book":"phlm","chapter":1,"verse":1}},{"verse":4,"type":"content","content":"different text"}]}]}]}`
+	if err := os.WriteFile(filepath.Join(dir, "bridge.json"), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := l.Chapter("bridge", "phlm", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := bible.FilterVerses(c.Verses, bible.VerseSpec{From: 2, To: 2})
+	if len(selected) != 1 || selected[0].Number != 1 || selected[0].To != 2 {
+		t.Fatalf("bridge selection: %+v", selected)
+	}
+	coverage, err := l.Coverage("bridge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if coverage.VerseCount != 4 {
+		t.Fatalf("addressable verses = %d", coverage.VerseCount)
+	}
+	hits, err := bible.New(l).Search("bridge", "shared text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("duplicate search hits: %+v", hits)
+	}
+}

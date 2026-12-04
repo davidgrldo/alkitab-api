@@ -223,9 +223,14 @@ completeness before writing `data/owb-id-l.json`. Use `--archive path/to/zip`
 to convert a previously downloaded export and `--output` to choose a target.
 The text is downloaded at installation time; its wording and review state may
 change as the upstream project updates its export.
+Combined verses remain one textual unit: a verse can expose `to` for a range,
+or `holds` for references spanning chapters. A held reference in another
+chapter has `alias_of` pointing to its original unit, and is omitted from
+search and daily/random sampling to avoid duplicate text hits.
 
-API consumers can use the [OpenAPI 3.1 contract](openapi.yaml) or the
-[TypeScript client](sdk/typescript/README.md).
+API consumers can use the [OpenAPI 3.1 contract](openapi.yaml) or install the
+[TypeScript client](sdk/typescript/README.md) with
+`npm install @davidgrldo/alkitab-api`.
 
 The loader validates every file at startup. Each listed book must have every
 declared chapter, with unique chapter numbers and unique content verse numbers;
@@ -253,7 +258,9 @@ supplying your own data file, for which you are responsible.
 
 ## Microsite
 
-A single-file, framework-free microsite that tells the whole story visually
-is live at **[davidgrldo.github.io/alkitab-api](https://davidgrldo.github.io/alkitab-api/)**
-(source: [`site/index.html`](site/index.html)). Run the server locally and its
-demo button fetches a verse for real.
+The microsite is live at
+**[davidgrldo.github.io/alkitab-api](https://davidgrldo.github.io/alkitab-api/)**.
+Its [reader](https://davidgrldo.github.io/alkitab-api/reader.html) runs on
+GitHub Pages with a small public-domain sample. Enter the URL of a running
+API server to read installed translations, search, and use reading plans.
+GitHub Pages serves static files; the Go API must run separately.

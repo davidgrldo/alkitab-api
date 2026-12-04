@@ -242,7 +242,18 @@ func FilterVerses(verses []Verse, specs ...VerseSpec) []Verse {
 	}
 	out := make([]Verse, 0)
 	for _, v := range verses {
-		if specsContain(specs, v.Number) {
+		last := v.Number
+		if v.To > last {
+			last = v.To
+		}
+		selected := false
+		for _, spec := range specs {
+			if spec.From <= last && spec.To >= v.Number {
+				selected = true
+				break
+			}
+		}
+		if selected {
 			out = append(out, v)
 		}
 	}

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Baca, cari, dan ikuti rencana baca Alkitab melalui alkitab-api.">
+  <title>Pembaca · alkitab-api</title>
+  <link rel="stylesheet" href="reader.css">
+  <script defer src="reader.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="./">alkitab<span>-api</span></a>
+      <nav aria-label="Navigasi utama">
+        <a href="./">Tentang API</a>
+        <a class="active" href="reader.html" aria-current="page">Pembaca</a>
+        <a href="https://github.com/davidgrldo/alkitab-api" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro">
+      <p class="eyebrow">Contoh aplikasi · berjalan di GitHub Pages</p>
+      <h1>Jelajahi teks, <em>bukan hanya endpoint.</em></h1>
+      <p class="lead">Mulai dari sampel domain publik yang tersedia di halaman ini. Hubungkan server alkitab-api untuk membaca terjemahan lengkap, mencari, dan mengikuti rencana baca.</p>
+    </section>
+
+    <section class="connection panel" aria-labelledby="connectionTitle">
+      <div>
+        <p class="eyebrow">Sumber data</p>
+        <h2 id="connectionTitle">Hubungkan API</h2>
+        <p class="muted">Jalankan server lokal atau masukkan URL server HTTPS Anda. Alamat disimpan hanya di browser ini.</p>
+      </div>
+      <form id="connectionForm" class="connection-form">
+        <label for="apiUrl">Alamat dasar API</label>
+        <div class="input-row">
+          <input id="apiUrl" type="url" inputmode="url" placeholder="http://localhost:3000" autocomplete="url">
+          <button type="submit" class="button primary">Hubungkan</button>
+        </div>
+        <button type="button" id="sampleButton" class="text-button">Gunakan sampel bawaan</button>
+      </form>
+      <p id="connectionStatus" class="connection-status" role="status" aria-live="polite">Memuat sampel…</p>
+    </section>
+
+    <div class="workspace">
+      <section class="reading panel" aria-labelledby="readingTitle">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Baca</p>
+            <h2 id="readingTitle">Pilih kitab dan pasal</h2>
+          </div>
+          <span id="sourceBadge" class="badge">Sampel</span>
+        </div>
+        <div class="selectors">
+          <label>Terjemahan <select id="versionSelect"></select></label>
+          <label>Kitab <select id="bookSelect"></select></label>
+          <label>Pasal <select id="chapterSelect"></select></label>
+        </div>
+        <div class="chapter-nav">
+          <button type="button" id="prevButton" class="button secondary">← Sebelumnya</button>
+          <span id="chapterLabel" class="chapter-label">—</span>
+          <button type="button" id="nextButton" class="button secondary">Berikutnya →</button>
+        </div>
+        <p id="translationInfo" class="source-info"></p>
+        <div id="verses" class="verses" aria-live="polite"></div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel tool" aria-labelledby="searchTitle">
+          <p class="eyebrow">Temukan</p>
+          <h2 id="searchTitle">Cari ayat</h2>
+          <form id="searchForm">
+            <label for="searchQuery">Kata atau frasa</label>
+            <input id="searchQuery" type="search" placeholder="mis. kasih setia" maxlength="200" required>
+            <div class="input-row search-row">
+              <label for="searchMode">Mode <select id="searchMode"><option value="phrase">Frasa</option><option value="all">Semua kata</option><option value="any">Salah satu</option></select></label>
+              <button type="submit" class="button primary">Cari</button>
+            </div>
+          </form>
+          <p id="searchSummary" class="muted" role="status"></p>
+          <div id="searchResults" class="result-list"></div>
+        </section>
+
+        <section class="panel tool" aria-labelledby="planTitle">
+          <p class="eyebrow">Setiap hari</p>
+          <h2 id="planTitle">Rencana baca</h2>
+          <p class="muted">Pilih tanggal mulai dan tanggal bacaan. Teks dibuka dari terjemahan yang dipilih.</p>
+          <form id="planForm">
+            <label for="planSelect">Rencana <select id="planSelect"></select></label>
+            <div class="date-grid">
+              <label for="planStart">Mulai <input id="planStart" type="date" required></label>
+              <label for="planDate">Tanggal <input id="planDate" type="date" required></label>
+            </div>
+            <button type="submit" class="button secondary">Lihat bacaan</button>
+          </form>
+          <p id="planSummary" class="muted" role="status"></p>
+          <div id="planResults" class="result-list"></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell"><span>alkitab-api · satu mesin, banyak sumber</span><a href="https://github.com/davidgrldo/alkitab-api/blob/master/README.md">Dokumentasi ↗</a></div>
+  </footer>
+</body>
+</html>

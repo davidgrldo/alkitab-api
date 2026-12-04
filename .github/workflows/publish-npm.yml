@@ -1,0 +1,35 @@
+name: publish npm SDK
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          scope: '@davidgrldo'
+      - name: Check release version
+        working-directory: sdk/typescript
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: test "v$(node -p 'require("./package.json").version')" = "$RELEASE_TAG"
+      - run: npm install --no-audit --no-fund
+        working-directory: sdk/typescript
+      - run: npm run build && npm test
+        working-directory: sdk/typescript
+      - run: npm publish --access public
+        working-directory: sdk/typescript
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

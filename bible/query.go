@@ -8,7 +8,7 @@ import (
 func contentHits(all []VerseHit) []VerseHit {
 	out := make([]VerseHit, 0, len(all))
 	for _, h := range all {
-		if h.Verse.Type == "" || h.Verse.Type == "content" {
+		if (h.Verse.Type == "" || h.Verse.Type == "content") && h.Verse.AliasOf == nil {
 			out = append(out, h)
 		}
 	}

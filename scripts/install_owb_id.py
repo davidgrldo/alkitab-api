@@ -35,6 +35,9 @@ def convert(data):
     if len(data["books"]) != 66:
         raise ValueError("expected 66 books in the Indonesian export")
     books = []
+    chapter_by_key = {}
+    seen_by_key = {}
+    aliases = []
     for book in data["books"]:
         code = book["code"]
         if code not in BOOK_IDS:
@@ -52,15 +55,46 @@ def convert(data):
                 last = entry.get("to", first)
                 if last < first or last - first > 20:
                     raise ValueError(f"invalid bridge at {code} {number}:{first}")
+                held = entry.get("holds", [])
+                if held and last != first:
+                    raise ValueError(f"mixed bridge forms at {code} {number}:{first}")
                 for verse in range(first, last + 1):
                     if verse in seen:
                         raise ValueError(f"duplicate verse at {code} {number}:{verse}")
                     seen.add(verse)
-                    verses.append({"verse": verse, "type": "content", "content": entry["text"]})
-            chapters.append({"number": number, "verses": verses})
+                item = {"verse": first, "type": "content", "content": entry["text"]}
+                if last > first:
+                    item["to"] = last
+                if held:
+                    refs = []
+                    for value in held:
+                        ref_code, ref_chapter, ref_verse = value.split(".")
+                        if ref_code not in BOOK_IDS:
+                            raise ValueError(f"unknown held book {ref_code}")
+                        refs.append({"book": BOOK_IDS[ref_code], "chapter": int(ref_chapter), "verse": int(ref_verse)})
+                    anchor = {"book": book_id, "chapter": number, "verse": first}
+                    if refs[0] != anchor:
+                        raise ValueError(f"held references do not start at {code} {number}:{first}")
+                    item["holds"] = refs
+                    for ref in refs[1:]:
+                        aliases.append((ref, anchor, entry["text"]))
+                verses.append(item)
+            chapter_out = {"number": number, "verses": verses}
+            chapters.append(chapter_out)
+            chapter_by_key[(book_id, number)] = chapter_out
+            seen_by_key[(book_id, number)] = seen
         books.append({"id": book_id, "name": book["name"], "abbr": code,
                       "testament": "OT" if len(books) < 39 else "NT",
                       "chapters": len(chapters), "chapter_data": chapters})
+    for ref, anchor, text in aliases:
+        key = (ref["book"], ref["chapter"])
+        if key not in chapter_by_key or ref["verse"] in seen_by_key[key]:
+            raise ValueError(f"held reference overlaps another verse: {ref}")
+        seen_by_key[key].add(ref["verse"])
+        chapter_by_key[key]["verses"].append({"verse": ref["verse"], "type": "content",
+                                              "content": text, "alias_of": anchor})
+    for chapter in chapter_by_key.values():
+        chapter["verses"].sort(key=lambda v: (v["verse"], 0 if v["type"] == "title" else 1))
     return {"translation": {
         "id": "owb-id-l", "name": "Open Word Bible — Bahasa Indonesia Harfiah",
         "language": "id", "edition": manifest["edition"],
