@@ -1,0 +1,21 @@
+name: release-assets
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  attach-kjv:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy public-domain KJV asset from v0.2.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/alkitab-assets"
+          gh release download v0.2.0 --repo "$GITHUB_REPOSITORY" --pattern kjv.json --dir "$RUNNER_TEMP/alkitab-assets"
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/alkitab-assets/kjv.json" --repo "$GITHUB_REPOSITORY" --clobber
